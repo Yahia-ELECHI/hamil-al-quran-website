@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<meta name="description" content="Programme de révision du Coran partagé depuis l'application حَامِلُ الْقُرْآنْ (Hamil Al-Quran).">
+<meta name="theme-color" content="#0b0a2a">
+<title>Programme de révision — حَامِلُ الْقُرْآنْ | Hamil Al-Quran</title>
+<link rel="icon" href="/assets/logo.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&family=Amiri:wght@400;700&family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="/css/theme.css">
+<style>
+  /* Page « programme partagé » : le programme est DANS le lien (après #),
+     décodé ici, jamais envoyé au serveur. Même format que l'app
+     (lib/services/revision_plan_share.dart) : le modifier des deux côtés. */
+  .pg-head{padding:130px 0 18px;text-align:center}
+  .pg-head h1{font-size:clamp(1.6rem,4vw,2.4rem);margin:10px 0 8px}
+  .pg-meta{color:var(--ink-70,#cfd0e6);font-size:1rem;line-height:1.7}
+  .pg-cta{display:flex;flex-direction:column;align-items:center;gap:12px;margin:22px 0 6px}
+  .pg-hint{color:var(--ink-45,#9a9ab8);font-size:.92rem;max-width:560px;margin:0 auto;text-align:center}
+  .pg-days{max-width:760px;margin:8px auto 0;display:grid;gap:12px}
+  .pg-day{background:var(--glass);border:1px solid var(--border);border-radius:18px;padding:16px 18px}
+  .pg-day h3{font-size:1rem;margin:0 0 8px;color:var(--gold,#ffd700)}
+  .pg-row{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid rgba(255,255,255,.06)}
+  .pg-row:first-of-type{border-top:none}
+  .pg-slot{flex:none;font-size:.78rem;font-weight:700;color:var(--gold,#ffd700);background:rgba(255,215,0,.12);border-radius:8px;padding:3px 8px}
+  .pg-what{flex:1;min-width:0}
+  .pg-what b{display:block;font-weight:600}
+  .pg-what small{color:var(--ink-45,#9a9ab8)}
+  .pg-reps{flex:none;color:var(--gold,#ffd700);font-weight:700}
+  .pg-error{max-width:620px;margin:0 auto;text-align:center}
+  .pg-copy{background:none;border:none;color:var(--ink-45,#9a9ab8);text-decoration:underline;cursor:pointer;font:inherit}
+  [dir=rtl] .pg-what{text-align:right}
+  .pg-hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="bg"></div><div class="orb a"></div><div class="orb b"></div><div class="pattern"></div>
+
+<nav class="nav" id="nav">
+  <div class="nav-in">
+    <a href="/index.html" class="brand"><img src="/assets/logo.png" alt="Hamil Al-Quran"><span class="ar">حَامِلُ الْقُرْآنْ</span></a>
+    <div class="nav-links" id="navlinks">
+      <div class="lang-switch">
+        <button type="button" data-lang="fr">FR</button>
+        <button type="button" data-lang="en">EN</button>
+        <button type="button" data-lang="ar" lang="ar">ع</button>
+      </div>
+      <a href="/index.html#download" class="nav-cta" data-i18n="nav_dl">Télécharger</a>
+    </div>
+    <button type="button" class="burger" id="burger" aria-controls="navlinks" aria-expanded="false" aria-label="Menu"><span></span><span></span><span></span></button>
+  </div>
+</nav>
+
+<main>
+<section class="pg-head">
+  <div class="container">
+    <span class="kicker" data-i18n="pg_kicker">Programme de révision</span>
+    <h1 id="pg-name">Programme de révision</h1>
+    <div class="pg-meta" id="pg-meta"></div>
+    <div class="pg-cta">
+      <a class="btn btn-gold" id="pg-open" href="#"><i class="fas fa-mobile-screen"></i><span data-i18n="pg_open">Ouvrir dans l'application</span></a>
+      <p class="pg-hint" id="pg-open-hint" data-i18n="pg_open_hint">Le programme s'ouvre dans l'application : vous le voyez en entier, puis vous l'ajoutez d'un toucher.</p>
+    </div>
+    <div class="badges">
+      <a class="badge" href="https://apps.apple.com/app/id6749209998" target="_blank" rel="noopener">
+        <i class="fab fa-apple"></i><div><div class="b-sub" data-i18n="dl_ap_sub">Télécharger sur</div><div class="b-main">App Store</div></div>
+      </a>
+      <a class="badge" href="https://play.google.com/store/apps/details?id=com.tajweed.quran_tajweed" target="_blank" rel="noopener">
+        <i class="fab fa-google-play"></i><div><div class="b-sub" data-i18n="dl_gp_sub">Disponible sur</div><div class="b-main">Google Play</div></div>
+      </a>
+    </div>
+    <p class="pg-hint" data-i18n="pg_install">Pas encore l'application, ou le bouton ne fait rien ? Installez-la ou mettez-la à jour, puis revenez sur ce lien.</p>
+    <p class="pg-hint" id="pg-desktop" style="margin-top:8px"><span data-i18n="pg_desktop">Sur ordinateur : copiez ce lien, puis dans l'application : Révision → Programme intelligent → Importer un programme reçu.</span>
+      <button type="button" class="pg-copy" id="pg-copy" data-i18n="pg_copy">Copier le lien</button></p>
+  </div>
+</section>
+
+<section class="page-main">
+  <div class="container">
+    <div class="pg-days" id="pg-days"></div>
+    <div class="panel pg-error pg-hidden" id="pg-error"></div>
+  </div>
+</section>
+</main>
+
+<script src="/js/i18n.js"></script>
+<script src="/js/site.js"></script>
+<script>
+(function(){
+  'use strict';
+  var DATA = {"names":[["الفاتحة","Al-Fatiha"],["البقرة","Al-Baqarah"],["آل عمران","Al-Imran"],["النساء","An-Nisa"],["المائدة","Al-Ma'idah"],["الأنعام","Al-An'am"],["الأعراف","Al-A'raf"],["الأنفال","Al-Anfal"],["التوبة","At-Tawbah"],["يونس","Yunus"],["هود","Hud"],["يوسف","Yusuf"],["الرعد","Ar-Ra'd"],["إبراهيم","Ibrahim"],["الحجر","Al-Hijr"],["النحل","An-Nahl"],["الإسراء","Al-Isra"],["الكهف","Al-Kahf"],["مريم","Maryam"],["طه","Ta-Ha"],["الأنبياء","Al-Anbiya"],["الحج","Al-Hajj"],["المؤمنون","Al-Mu'minun"],["النور","An-Nur"],["الفرقان","Al-Furqan"],["الشعراء","Ash-Shu'ara"],["النمل","An-Naml"],["القصص","Al-Qasas"],["العنكبوت","Al-'Ankabut"],["الروم","Ar-Rum"],["لقمان","Luqman"],["السجدة","As-Sajdah"],["الأحزاب","Al-Ahzab"],["سبأ","Saba"],["فاطر","Fatir"],["يس","Ya-Sin"],["الصافات","As-Saffat"],["ص","Sad"],["الزمر","Az-Zumar"],["غافر","Ghafir"],["فصلت","Fussilat"],["الشورى","Ash-Shura"],["الزخرف","Az-Zukhruf"],["الدخان","Ad-Dukhan"],["الجاثية","Al-Jathiyah"],["الأحقاف","Al-Ahqaf"],["محمد","Muhammad"],["الفتح","Al-Fath"],["الحجرات","Al-Hujurat"],["ق","Qaf"],["الذاريات","Adh-Dhariyat"],["الطور","At-Tur"],["النجم","An-Najm"],["القمر","Al-Qamar"],["الرحمن","Ar-Rahman"],["الواقعة","Al-Waqi'ah"],["الحديد","Al-Hadid"],["المجادلة","Al-Mujadilah"],["الحشر","Al-Hashr"],["الممتحنة","Al-Mumtahanah"],["الصف","As-Saff"],["الجمعة","Al-Jumu'ah"],["المنافقون","Al-Munafiqun"],["التغابن","At-Taghabun"],["الطلاق","At-Talaq"],["التحريم","At-Tahrim"],["الملك","Al-Mulk"],["القلم","Al-Qalam"],["الحاقة","Al-Haqqah"],["المعارج","Al-Ma'arij"],["نوح","Nuh"],["الجن","Al-Jinn"],["المزمل","Al-Muzzammil"],["المدثر","Al-Muddaththir"],["القيامة","Al-Qiyamah"],["الإنسان","Al-Insan"],["المرسلات","Al-Mursalat"],["النبأ","An-Naba"],["النازعات","An-Nazi'at"],["عبس","'Abasa"],["التكوير","At-Takwir"],["الانفطار","Al-Infitar"],["المطففين","Al-Mutaffifin"],["الانشقاق","Al-Inshiqaq"],["البروج","Al-Buruj"],["الطارق","At-Tariq"],["الأعلى","Al-A'la"],["الغاشية","Al-Ghashiyah"],["الفجر","Al-Fajr"],["البلد","Al-Balad"],["الشمس","Ash-Shams"],["الليل","Al-Layl"],["الضحى","Ad-Duha"],["الشرح","Ash-Sharh"],["التين","At-Tin"],["العلق","Al-'Alaq"],["القدر","Al-Qadr"],["البينة","Al-Bayyinah"],["الزلزلة","Az-Zalzalah"],["العاديات","Al-'Adiyat"],["القارعة","Al-Qari'ah"],["التكاثر","At-Takathur"],["العصر","Al-'Asr"],["الهمزة","Al-Humazah"],["الفيل","Al-Fil"],["قريش","Quraysh"],["الماعون","Al-Ma'un"],["الكوثر","Al-Kawthar"],["الكافرون","Al-Kafirun"],["النصر","An-Nasr"],["المسد","Al-Masad"],["الإخلاص","Al-Ikhlas"],["الفلق","Al-Falaq"],["الناس","An-Nas"]],"verses":{"hafs-tajweed":[7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6],"warsh-tajweed":[7,285,200,175,122,167,206,76,130,109,121,111,44,54,99,128,110,105,99,134,111,76,119,62,77,226,95,88,69,59,33,30,73,54,46,82,182,86,72,84,53,50,89,56,36,34,39,29,18,45,60,47,61,55,77,99,28,21,24,13,14,11,11,18,12,12,31,52,52,44,30,28,18,55,39,31,50,40,45,42,29,19,36,25,22,17,19,26,32,20,15,21,11,8,8,20,5,8,9,11,10,8,3,9,5,5,6,3,6,3,5,4,5,6],"kalun-tajweed":[7,285,200,175,122,167,206,76,130,109,122,111,44,54,99,128,110,105,98,134,111,76,119,62,77,227,95,88,69,60,33,30,73,54,45,82,182,86,72,84,53,50,89,56,36,34,39,29,18,45,60,47,61,55,77,99,28,21,24,13,14,11,11,18,12,12,30,52,52,44,30,28,20,56,39,31,50,40,45,41,28,19,36,25,22,16,19,26,32,20,16,21,11,8,8,20,5,8,8,11,10,8,3,9,5,5,6,3,6,3,5,4,5,6]}};
+  var SCHEME = 'com.echiy.hamilalquran://plan?d=';
+  var payload = (location.hash || '').replace(/^#/, '').trim();
+  var plan = null;   // programme décodé
+  var state = 'loading'; // loading | ok | invalid | unsupported
+
+  function t(k, vars){
+    var s = (window.i18nT && window.i18nT(k)) || '';
+    if (vars) Object.keys(vars).forEach(function(n){ s = s.split('{' + n + '}').join(String(vars[n])); });
+    return s;
+  }
+  function lang(){ return (window.i18nLang && window.i18nLang()) || 'fr'; }
+  // Pluriel : arabe (un, deux, quelques, beaucoup, autre), sinon un / autre.
+  function plural(base, n){
+    var cat = 'other';
+    if (lang() === 'ar') {
+      var m = n % 100;
+      cat = n === 1 ? 'one' : n === 2 ? 'two' : (m >= 3 && m <= 10) ? 'few' : (m >= 11 && m <= 99) ? 'many' : 'other';
+    } else if (n === 1) cat = 'one';
+    var s = t(base + '_' + cat);
+    if (!s) s = t(base + '_other');
+    return s.split('{n}').join(String(n));
+  }
+  function surahName(n){ var e = DATA.names[n - 1]; return e ? (lang() === 'ar' ? e[0] : e[1]) : String(n); }
+  function versesIn(n){ var v = DATA.verses[plan.m] || DATA.verses['hafs-tajweed']; return v[n - 1]; }
+  // Libellé d'un passage : mêmes règles que l'app (RevisionPlanPassages.label).
+  function passage(vs, ve){
+    if (!vs || !ve) return null;
+    var s = [Math.floor(vs / 1000), vs % 1000], e = [Math.floor(ve / 1000), ve % 1000];
+    if (s[0] === e[0]) {
+      var name = surahName(s[0]);
+      if (s[1] === 1 && e[1] === versesIn(e[0])) return name;
+      if (s[1] === e[1]) return name + ' ' + s[1];
+      return name + ' ' + s[1] + '–' + e[1];
+    }
+    var left = s[1] === 1 ? surahName(s[0]) : surahName(s[0]) + ' ' + s[1];
+    var right = e[1] === versesIn(e[0]) ? surahName(e[0]) : surahName(e[0]) + ' ' + e[1];
+    return left + (lang() === 'ar' ? ' ← ' : ' → ') + right;
+  }
+  function slotLabel(k){
+    if (k == null) return null;
+    var s = t('pg_slot_' + k);
+    return s || k; // heure « HH:mm » telle quelle
+  }
+  function riwaya(m){ return t(m === 'warsh-tajweed' ? 'pg_r_warsh' : m === 'kalun-tajweed' ? 'pg_r_kalun' : 'pg_r_hafs'); }
+
+  // Décodage : base64url → zlib → JSON, contrôlé comme dans l'app.
+  function decode(p){
+    if (!p || !/^[A-Za-z0-9_-]+$/.test(p)) return Promise.reject('format');
+    if (typeof DecompressionStream === 'undefined') return Promise.reject('unsupported');
+    var b64 = p.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    var bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+    return new Response(stream).text().then(function(txt){
+      var j = JSON.parse(txt);
+      var int = function(x){ return typeof x === 'number' && Math.floor(x) === x; };
+      if (!j || j.v !== 1 || !Array.isArray(j.g) || !j.g.length || j.g.length > 5000) throw 'invalid';
+      if (!int(j.lv) || j.lv < 1 || j.lv > 3650 || !Array.isArray(j.sl)) throw 'invalid';
+      j.g.forEach(function(r){
+        if (!Array.isArray(r) || r.length !== 7 || !r.every(int)) throw 'invalid';
+        if (r[0] < 0 || r[0] >= j.lv || r[2] < 1 || r[3] > 604 || r[2] > r[3]) throw 'invalid';
+      });
+      if (typeof j.n !== 'string') j.n = '';
+      return j;
+    });
+  }
+
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  function render(){
+    var name = document.getElementById('pg-name');
+    var meta = document.getElementById('pg-meta');
+    var days = document.getElementById('pg-days');
+    var err = document.getElementById('pg-error');
+    var open = document.getElementById('pg-open');
+    open.href = payload ? SCHEME + payload : '#';
+    days.innerHTML = ''; meta.innerHTML = '';
+    if (state === 'invalid' || state === 'unsupported') {
+      err.classList.remove('pg-hidden');
+      err.textContent = t(state === 'invalid' ? 'pg_invalid' : 'pg_nojs');
+      name.textContent = t('pg_untitled');
+      if (state === 'invalid') {
+        ['pg-open', 'pg-open-hint', 'pg-desktop'].forEach(function(id){ document.getElementById(id).classList.add('pg-hidden'); });
+      }
+      return;
+    }
+    err.classList.add('pg-hidden');
+    if (state !== 'ok') return;
+    name.textContent = plan.n || t('pg_untitled');
+    document.title = (plan.n || t('pg_untitled')) + ' — حَامِلُ الْقُرْآنْ';
+    // Plage, durée, créneaux, Mushaf.
+    var scope = plan.st === 'surah'
+      ? (plan.a === plan.b ? surahName(plan.a) : surahName(plan.a) + (lang() === 'ar' ? ' ← ' : ' → ') + surahName(plan.b))
+      : 'p.' + plan.a + (lang() === 'ar' ? ' ← ' : ' → ') + 'p.' + plan.b;
+    var lines = [scope, plural(plan.lm === 'times' ? 'pg_times' : 'pg_days', plan.lv)];
+    var slots = (plan.sm === 'free' ? [] : plan.sl).map(slotLabel).filter(Boolean);
+    if (slots.length) lines.push(slots.join(' · '));
+    var dayCount = {}; plan.g.forEach(function(r){ dayCount[r[0]] = 1; });
+    lines.push(t('pg_count', {d: Object.keys(dayCount).length, s: plan.g.length}) + ' · ' + t('pg_riwaya', {r: riwaya(plan.m)}));
+    lines.forEach(function(l){ meta.appendChild(el('div', null, l)); });
+    // Jour par jour.
+    var byDay = {};
+    plan.g.forEach(function(r){ (byDay[r[0]] = byDay[r[0]] || []).push(r); });
+    Object.keys(byDay).map(Number).sort(function(a, b){ return a - b; }).forEach(function(d){
+      var card = el('div', 'pg-day');
+      card.appendChild(el('h3', null, t('pg_day', {n: d + 1})));
+      byDay[d].forEach(function(r){
+        var row = el('div', 'pg-row');
+        var slot = r[1] >= 0 ? slotLabel(plan.sl[r[1]]) : null;
+        if (slot) row.appendChild(el('span', 'pg-slot', slot));
+        var what = el('div', 'pg-what');
+        var pages = t('pg_pages', {a: r[2], b: r[3]});
+        var label = passage(r[4], r[5]);
+        what.appendChild(el('b', null, label || pages));
+        if (label) what.appendChild(el('small', null, pages));
+        row.appendChild(what);
+        if (r[6] > 1) row.appendChild(el('span', 'pg-reps', '×' + r[6]));
+        card.appendChild(row);
+      });
+      days.appendChild(card);
+    });
+  }
+
+  document.getElementById('pg-copy').addEventListener('click', function(){
+    var b = this;
+    var done = function(){ b.textContent = t('pg_copied'); setTimeout(function(){ b.textContent = t('pg_copy'); }, 2000); };
+    if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, function(){});
+  });
+  window.addEventListener('hq:languagechange', render);
+
+  decode(payload).then(function(j){ plan = j; state = 'ok'; render(); },
+                       function(e){ state = e === 'unsupported' ? 'unsupported' : 'invalid'; render(); });
+  render();
+})();
+</script>
+</body>
+</html>

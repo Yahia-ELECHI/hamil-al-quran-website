@@ -727,6 +727,56 @@ Object.assign(window.I18N.ar, {
   journey_listen: "دع التلاوة ترشدك.", journey_listen_detail: "استماع · تكرار · حفظ"
 });
 
+/* ---------- Programme de révision partagé (programme/index.html) ---------- */
+Object.assign(window.I18N.fr, {
+  pg_kicker: "Programme de révision", pg_untitled: "Programme de révision",
+  pg_open: "Ouvrir dans l'application",
+  pg_open_hint: "Le programme s'ouvre dans <span class=\"ar\" lang=\"ar\">حَامِلُ الْقُرْآنْ</span> : vous le voyez en entier, puis vous l'ajoutez d'un toucher.",
+  pg_install: "Pas encore l'application, ou le bouton ne fait rien ? Installez-la ou mettez-la à jour, puis revenez sur ce lien.",
+  pg_desktop: "Sur ordinateur : copiez ce lien, puis dans l'application : Révision → Programme intelligent → Importer un programme reçu.",
+  pg_copy: "Copier le lien", pg_copied: "Lien copié",
+  pg_invalid: "Ce lien ne contient pas de programme lisible. Demandez à la personne de vous le renvoyer.",
+  pg_nojs: "Votre navigateur ne peut pas afficher le programme ici, mais l'application peut l'ouvrir.",
+  pg_day: "Jour {n}", pg_pages: "Pages {a}–{b}",
+  pg_days_one: "En 1 jour", pg_days_other: "En {n} jours",
+  pg_times_one: "La plage entière, 1 fois", pg_times_other: "La plage entière, {n} fois",
+  pg_count: "{d} jour(s) · {s} tranche(s)",
+  pg_slot_fajr: "Fajr", pg_slot_dhuhr: "Dohr", pg_slot_asr: "Asr", pg_slot_maghrib: "Maghreb", pg_slot_isha: "Icha", pg_slot_morning: "Matin", pg_slot_evening: "Soir",
+  pg_riwaya: "Mushaf {r}", pg_r_hafs: "Hafs", pg_r_warsh: "Warsh", pg_r_kalun: "Qaloun"
+});
+Object.assign(window.I18N.en, {
+  pg_kicker: "Revision program", pg_untitled: "Revision program",
+  pg_open: "Open in the app",
+  pg_open_hint: "The program opens in <span class=\"ar\" lang=\"ar\">حَامِلُ الْقُرْآنْ</span>: you see all of it, then add it with one tap.",
+  pg_install: "Don't have the app yet, or the button does nothing? Install or update it, then come back to this link.",
+  pg_desktop: "On a computer: copy this link, then in the app: Revision → Smart program → Import a program you received.",
+  pg_copy: "Copy the link", pg_copied: "Link copied",
+  pg_invalid: "This link doesn't contain a readable program. Ask the person to send it again.",
+  pg_nojs: "Your browser can't show the program here, but the app can open it.",
+  pg_day: "Day {n}", pg_pages: "Pages {a}–{b}",
+  pg_days_one: "Over 1 day", pg_days_other: "Over {n} days",
+  pg_times_one: "The whole range, once", pg_times_other: "The whole range, {n} times",
+  pg_count: "{d} day(s) · {s} part(s)",
+  pg_slot_fajr: "Fajr", pg_slot_dhuhr: "Dhuhr", pg_slot_asr: "Asr", pg_slot_maghrib: "Maghrib", pg_slot_isha: "Isha", pg_slot_morning: "Morning", pg_slot_evening: "Evening",
+  pg_riwaya: "{r} Mushaf", pg_r_hafs: "Hafs", pg_r_warsh: "Warsh", pg_r_kalun: "Qaloun"
+});
+Object.assign(window.I18N.ar, {
+  pg_kicker: "برنامج المراجعة", pg_untitled: "برنامج المراجعة",
+  pg_open: "افتح في التطبيق",
+  pg_open_hint: "يُفتح البرنامج في تطبيق <span class=\"ar\" lang=\"ar\">حَامِلُ الْقُرْآنْ</span>: تطّلع عليه كاملًا، ثم تضيفه بلمسة واحدة.",
+  pg_install: "ليس لديك التطبيق بعد، أو لا يستجيب الزر؟ ثبّته أو حدّثه، ثم عُد إلى هذا الرابط.",
+  pg_desktop: "على الحاسوب: انسخ هذا الرابط، ثم في التطبيق: المراجعة ← البرنامج الذكي ← استيراد برنامج أُرسِل إليك.",
+  pg_copy: "نسخ الرابط", pg_copied: "نُسِخ الرابط",
+  pg_invalid: "هذا الرابط لا يحتوي على برنامج صالح. اطلب من مُرسِله أن يُعيد إرساله.",
+  pg_nojs: "لا يستطيع متصفحك عرض البرنامج هنا، لكن التطبيق يستطيع فتحه.",
+  pg_day: "اليوم {n}", pg_pages: "الصفحات {a}–{b}",
+  pg_days_one: "خلال يوم واحد", pg_days_two: "خلال يومين", pg_days_few: "خلال {n} أيام", pg_days_many: "خلال {n} يومًا", pg_days_other: "خلال {n} يوم",
+  pg_times_one: "النطاق كاملًا مرة واحدة", pg_times_two: "النطاق كاملًا مرتين", pg_times_few: "النطاق كاملًا {n} مرات", pg_times_many: "النطاق كاملًا {n} مرة", pg_times_other: "النطاق كاملًا {n} مرة",
+  pg_count: "{d} يوم · {s} مقطع",
+  pg_slot_fajr: "الفجر", pg_slot_dhuhr: "الظهر", pg_slot_asr: "العصر", pg_slot_maghrib: "المغرب", pg_slot_isha: "العشاء", pg_slot_morning: "الصباح", pg_slot_evening: "المساء",
+  pg_riwaya: "مصحف {r}", pg_r_hafs: "حفص", pg_r_warsh: "ورش", pg_r_kalun: "قالون"
+});
+
 /* ---------- Moteur ---------- */
 (function(){
   const KEY='hq-lang', LANGS=['fr','en','ar'];
