@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hamil Al-Quran · Télécharger l’application</title>
+<meta name="description" content="Hamil Al-Quran · Android, iPhone, iPad, Windows · تحميل تطبيق حامل القرآن">
+<meta name="theme-color" content="#090e24">
+<meta property="og:image" content="https://hamil-al-quran.com/assets/logo.png">
+<link rel="icon" href="/assets/logo.png">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:16px/1.45 system-ui,"Segoe UI",sans-serif;color:#f8f6f1;background:#090e24}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;
+background:radial-gradient(ellipse at 70% 40%,#20295a77,transparent 58%),radial-gradient(ellipse at 0% 85%,#32265360,transparent 47%)}
+a{color:inherit;text-decoration:none}
+a:focus-visible,button:focus-visible{outline:3px solid #ffdc80;outline-offset:4px}
+header,main,footer{width:min(920px,90%);margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:24px 0}
+.brand{font-weight:680;display:flex;align-items:center;gap:10px;font-size:clamp(14px,2.4vw,18px)}
+.brand img{width:46px;height:46px;object-fit:contain;filter:brightness(1.48)}
+.lang-switch{display:flex;gap:4px}
+button{color:#bdc6e4;font:inherit;font-size:14px;font-weight:650;border:1px solid transparent;border-radius:20px;min-width:42px;padding:7px;cursor:pointer;background:transparent}
+button.active,button:hover{color:#ffdc89;background:#fbc8610e;border-color:#fbc86155}
+main{display:grid;grid-template-columns:1fr .93fr;align-items:center;gap:5%;padding:38px 0}
+.kicker{display:flex;align-items:center;gap:14px;color:#ffda8b;font-size:15px;font-weight:650}
+.kicker:before{content:"";width:32px;height:2px;background:#d6ad5b}
+h1{font-size:clamp(34px,4.8vw,56px);line-height:1.16;letter-spacing:-.04em;margin:12px 0}
+:lang(ar) h1{line-height:1.55;letter-spacing:normal}
+p{margin:0;color:#bdc7e1}
+nav{display:grid;gap:12px;margin-top:30px}
+.store{border:1px solid #c8d3ff33;background:#f4f6ff0b;border-radius:17px;padding:14px 18px;display:flex;gap:16px;align-items:center;transition:background .16s}
+.store:hover{background:#ffffff18;border-color:#e4bc65}
+.store svg{width:30px;height:30px;flex-shrink:0;fill:currentColor}
+.store small{display:block;color:#c5cce0;font-size:13px}
+.store b{display:block;font-size:20px;line-height:1.32}
+.store:after{content:"↗";font-size:22px;color:#f8d182;margin-inline-start:auto}
+.store.win{order:-1;background:#f5ce7e;color:#171832;border-color:#ffe7b5}
+.store.win small,.store.win:after{color:#27233a}
+.store.win:hover{background:#ffdf9c}
+aside{position:relative;text-align:center;padding:56px 10px}
+aside:before,aside:after{content:"";position:absolute;inset:calc(50% - 146px) calc(50% - 146px) auto auto;width:290px;height:290px;transform:rotate(45deg);border:1px solid #ecc47128;border-radius:26px;pointer-events:none}
+aside:after{transform:rotate(0deg)}
+figure{margin:0;position:relative;z-index:1}
+figure img{display:block;margin:auto;width:min(222px,85%);border-radius:16px;background:white;box-shadow:0 12px 52px #0005}
+figcaption{font-size:16px;font-weight:550;margin:24px auto 0;color:#ffdb92}
+footer{padding:18px 0 25px;border-top:1px solid #c8d3ff24;color:#c4cce1;font-size:14px}
+@media(max-width:860px){main{grid-template-columns:1fr;width:min(460px,90%);gap:0;padding:16px 0 28px}aside{padding:38px 0 4px}aside:before,aside:after{display:none}figure img{width:156px}figure figcaption{margin-top:12px}}
+@media(max-width:540px){aside{display:none}header{padding:14px 0}.brand{gap:4px}.brand img{width:32px;height:32px}button{min-width:34px;padding:7px 4px}nav{margin-top:22px}}
+</style>
+</head>
+<body>
+<header>
+ <a href="/" class="brand"><img src="/assets/logo.png" alt=""><bdi>Hamil Al-Quran</bdi></a>
+ <div class="lang-switch" dir="ltr"><button data-lang="fr" lang="fr">FR</button><button data-lang="en" lang="en">EN</button><button data-lang="ar" lang="ar">عربي</button></div>
+</header>
+<main>
+ <section>
+  <div class="kicker" data-i18n="dl_kicker">Télécharger</div>
+  <h1 data-i18n="install_name">Hamil Al-Quran</h1>
+  <p data-i18n="dl_p">Gratuit, sur iPhone, iPad, Android et Windows.</p>
+  <nav>
+   <a class="store" id="play" href="https://play.google.com/store/apps/details?id=com.tajweed.quran_tajweed">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2.4v19.2L12.6 12zM4.6 1.5l9 9 2.8-2.8zM15 12l3.2 3.2 3-1.6c1.4-.8 1.4-2.4 0-3.2l-3-1.6zM4.6 22.5l11.8-6.2-2.8-2.8z"/></svg>
+    <div><small data-i18n="dl_gp_sub">Disponible sur</small><b dir="ltr">Google Play</b></div>
+   </a>
+   <a class="store" id="apple" href="https://apps.apple.com/app/id6749209998">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.8 1c.2 2.7-2 5.3-4.7 5.3-.2-2.7 2.2-5 4.7-5.3zM20.7 8.8c-3.7 2.1-3.4 7.1.6 8.6-1.1 2.8-3.1 5.7-5.1 5.6-1.4 0-2.2-.9-4-.9-1.7 0-2.7.9-4 .9C5.7 23 2.7 17.4 2.7 13c0-4.3 2.8-6.7 5.8-6.7 1.6 0 2.8 1 4 1 1.3 0 2.6-1 4.3-1 1.4 0 3 .6 3.9 2.5z"/></svg>
+    <div><small data-i18n="dl_ap_sub">Télécharger sur</small><b dir="ltr">App Store</b></div>
+   </a>
+   <a class="store" id="windows" href="https://github.com/Yahia-ELECHI/hamil-al-quran-website/releases/download/v2.0.13/HamilAlQuran_Setup_2.0.13.exe">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 3.8 10.4 2.5V11H1zm11-1.5L23 1v10H12zM1 12.6h9.4v8.9L1 20.2zm11 0h11V23l-11-1.4z"/></svg>
+    <div><small data-i18n="dl_win_sub">Télécharger pour</small><b dir="ltr">Windows (.exe)</b></div>
+   </a>
+  </nav>
+ </section>
+ <aside><figure><img src="/assets/install-qr.svg" alt=""><figcaption data-i18n="install_scan">Scannez avec votre téléphone</figcaption></figure></aside>
+</main>
+<footer><a href="/" dir="ltr">hamil-al-quran.com</a></footer>
+<script>
+  // iPadOS peut envoyer le même identifiant HTTP qu’un Mac.
+  const ua = navigator.userAgent;
+  const ipad = /Macintosh|MacIntel/i.test(ua) && navigator.maxTouchPoints > 1;
+  const manual = new URLSearchParams(location.search).has('choose');
+  if (!manual && !/bot\b|crawler|spider|preview|facebookexternalhit/i.test(ua)) {
+    if (ipad || /iPhone|iPad|iPod/i.test(ua)) location.replace(document.getElementById('apple').href);
+    else if (/Android/i.test(ua)) location.replace(document.getElementById('play').href);
+  }
+  if (/Windows NT/i.test(ua)) document.getElementById('windows').classList.add('win');
+</script>
+<script src="/js/i18n.js"></script>
+<script>
+  Object.assign(window.I18N.fr,{install_name:'Hamil Al-Quran',install_scan:'Scannez avec votre téléphone'});
+  Object.assign(window.I18N.en,{install_name:'Hamil Al-Quran',install_scan:'Scan with your phone'});
+  Object.assign(window.I18N.ar,{install_name:'حامل القرآن',install_scan:'امسح الرمز بهاتفك'});
+  function localize(){
+    document.querySelectorAll('[data-i18n^="install_"]').forEach(el => {el.textContent = window.i18nT(el.dataset.i18n)});
+    document.title = window.i18nT('dl_kicker') + ' · ' + window.i18nT('install_name');
+  }
+  window.addEventListener('hq:languagechange',localize);
+  localize();
+</script>
+</body>
+</html>
