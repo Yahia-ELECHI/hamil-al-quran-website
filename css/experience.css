@@ -42,7 +42,8 @@
 .galaxy-interaction[data-dragging=true]{cursor:grabbing}
 .galaxy-interaction:focus-visible{outline:1px solid #e5cc9455;outline-offset:0}
 .galaxy-interaction:disabled{cursor:default}
-.galaxy-hint{position:absolute;bottom:0;inset-inline:0;display:flex;align-items:center;justify-content:center;gap:10px;color:#a4acbb;font-size:.875rem;pointer-events:none}
+.galaxy-hint{position:absolute;bottom:0;text-shadow:0 1px 5px #010309,0 0 15px #010309;inset-inline:0;display:flex;align-items:center;justify-content:center;gap:10px;color:#bcc5d4;font-size:.8rem;pointer-events:none}
+.galaxy-window.diving .galaxy-hint{visibility:hidden}
 .galaxy-hint i{font-size:.7rem;color:var(--gold)}
 .galaxy-controls{display:flex;align-items:center;gap:10px}
 .galaxy-replay{width:38px;height:38px;flex:none;border:1px solid var(--border);border-radius:50%;background:#090d1844;color:var(--ink-70);cursor:pointer}
@@ -222,7 +223,7 @@ html.motion-paused{scroll-behavior:auto}
   .galaxy-window{min-height:330px}
   .galaxy-controls{max-width:55%;gap:6px}
   .galaxy-controls .motion-toggle{max-width:none;font-size:.62rem}
-  .galaxy-hint{font-size:.72rem}
+  .galaxy-hint{font-size:clamp(.65rem,2.95vw,.74rem);gap:7px}
   .preview-layout{grid-template-columns:1fr;gap:40px;margin-bottom:60px}
   .motion-home .preview-layout .sec-head{text-align:center}
   .motion-home .hero-visual{gap:22px}

@@ -1,5 +1,5 @@
 /* Galaxie procédurale : WebGL natif, sans CDN ni texture téléchargée.
- * Flux sur cinq chemins, momentum individuel ; lumière et bloom sur le GPU.
+ * Étoiles en 3D, sillage au pointeur et diffusion lumineuse sur le GPU.
  * Le décor n'est jamais nécessaire à la navigation ou à la lecture.
  */
 (Math => {
@@ -28,9 +28,9 @@
     let motionBuffer = null, motionAttributes = [], positions = null, momentum = null;
     let simulatedTime = 0, coastRemaining = 0, scrollCooldown = 0;
     let cursor = null, previousCursor = null, returning = false;
-    const layerYaw = new Float32Array(5), layerPitch = new Float32Array(5);
-    const paths = [];
-    const pathSpeeds = [.020, .0144, .0168, .0128, .024];
+    const spiral = { rate: 4.65, bend: 3.65, eye: 3.6 };
+    const view = {};
+    let volume = null, flight = 1, dragged = false;
     let post = null, targets = [], targetWidth = 0, targetHeight = 0;
     let targetType = null;
     let attributes = [];
@@ -65,8 +65,19 @@
     let scene = { ...profiles[hasHero ? 'home' : 'reading'] };
     let travel = 0;
 
+    // Le masque suit la grille (y compris en RTL) quand la caméra se rapproche.
+    const heroMaskSource = `
+      uniform vec2 uEdge;
+      float galaxyMask(vec2 pixel, float w, float rtl, float mobile) {
+        float side = mix(pixel.x, w - pixel.x, rtl);
+        float clearance = mix(side - uEdge.x, uEdge.y - pixel.y, mobile);
+        float top = smoothstep(48.0, 132.0, pixel.y);
+        return top * smoothstep(mix(-23.0, -8.0, mobile), mix(140.0, 74.0, mobile), clearance);
+      }
+    `;
     const vertexShader = `
       precision highp float;
+      ${heroMaskSource}
       attribute vec4 aOrbit;
       attribute vec3 aStyle;
       attribute vec3 aColor;
@@ -78,7 +89,7 @@
       uniform vec2 uReading;
       uniform float uTime, uIntro, uScroll, uDpr, uPointMax, uMobile, uRtl, uHover;
       varying mediump vec3 vColor;
-      varying mediump float vAlpha, vKind, vSize, vDiameter, vRay;
+      varying mediump float vAlpha, vSize, vDiameter, vRay;
       void main() {
         float seed = aOrbit.w;
         float kind = aStyle.z;
@@ -86,24 +97,20 @@
         vec2 pixel = aScreen.xy;
         float disperse = uScroll;
         float size = aStyle.x * aScreen.z * mix(1.0, 0.76, disperse * (1.0 - bg));
-        float side = mix(pixel.x, uViewport.x - pixel.x, uRtl) / uViewport.x;
-        float heroMask = mix(smoothstep(0.39, 0.49, side), 1.0, uMobile);
+        float heroMask = galaxyMask(pixel, uViewport.x, uRtl, uMobile) * (1.0 - 0.42 * bg) + 0.14 * bg;
         float clearDistance = abs(pixel.x / uViewport.x - uReading.x);
         float readingMask = mix(0.055, 1.0, smoothstep(uReading.y, uReading.y + 0.13, clearDistance));
         float mask = mix(heroMask, readingMask * uScene.z, disperse);
-        float twinkle = 0.87 + 0.13 * sin(uTime * (0.8 + seed * 0.9) + seed * 127.0);
-        float dustFade = kind > 0.5 && kind < 1.5 ? 1.0 - disperse * 0.8 : 1.0;
-        if (kind > 2.5) dustFade = 1.0 - disperse;
+        float twinkle = 0.84 + 0.16 * sin(uTime * (0.8 + seed * 0.9) + seed * 127.0);
         float cursorLight = exp(-pow(length(pixel - (uPointer * 0.5 + 0.5) * uViewport) / 120.0, 2.0)) * uHover;
         vColor = aColor * (1.0 + aEnergy * 0.32 + cursorLight * 0.12);
-        vAlpha = aStyle.y * mask * twinkle * dustFade * smoothstep(0.0, 0.24, uIntro);
+        vAlpha = aStyle.y * mask * twinkle * mix(0.66, 1.0, smoothstep(0.0, 0.18, uIntro));
         vAlpha *= aScreen.w;
-        vAlpha *= mix(1.0, mix(0.72, 0.4, bg), uMobile);
+        vAlpha *= mix(1.0, mix(0.82, 0.55, bg), uMobile);
         vAlpha *= mix(1.0, 0.72, disperse * (1.0 - bg));
-        vKind = kind;
         vDiameter = size;
-        vRay = aScatter.z * 1.4 + uCamera.y * 0.3;
-        gl_PointSize = clamp(max(4.0, size * 3.2) * uDpr, 1.0, uPointMax);
+        vRay = (aScatter.z - 0.5) * 0.18 + uCamera.y * 0.05;
+        gl_PointSize = clamp(max(4.0, size * mix(3.2, 9.0, smoothstep(2.4, 3.8, size))) * uDpr, 1.0, uPointMax);
         vSize = gl_PointSize / uDpr;
         gl_Position = vec4(pixel / uViewport * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
       }
@@ -111,7 +118,7 @@
     const fragmentShader = `
       precision mediump float;
       varying mediump vec3 vColor;
-      varying mediump float vAlpha, vKind, vSize, vDiameter, vRay;
+      varying mediump float vAlpha, vSize, vDiameter, vRay;
       void main() {
         vec2 p = gl_PointCoord * 2.0 - 1.0;
         float rr = dot(p, p);
@@ -119,16 +126,14 @@
         float edge = 1.0 - smoothstep(0.7, 1.0, rr);
         // Empreinte minimale de 4px : conserve l'énergie des étoiles sous-pixel.
         vec2 px = p * vSize * 0.5;
-        float sigma = max(0.48, vDiameter * 0.36);
+        float sigma = max(0.42, vDiameter * 0.29);
         float core = exp(-dot(px, px) / (2.0 * sigma * sigma));
         float energy = min(1.0, vDiameter * vDiameter);
-        float bright = smoothstep(2.5, 6.0, vDiameter);
-        float halo = exp(-rr * 5.0) * 0.08 * bright;
-        vec2 ray = mat2(cos(vRay), -sin(vRay), sin(vRay), cos(vRay)) * px;
-        float rays = (exp(-abs(ray.x) * 4.0) + exp(-abs(ray.y) * 4.0)) * exp(-length(px) * 0.35) * bright * 0.12;
-        float light = (core + halo + rays) * energy;
-        if (vKind > 0.5 && vKind < 1.5) light = exp(-rr * 5.0) * 0.04;
-        if (vKind > 2.5 && vKind < 3.5) light = exp(-rr * 5.0) * 0.5;
+        float bright = smoothstep(2.2, 4.8, vDiameter);
+        float halo = exp(-rr * 11.0) * 0.068 * bright;
+        vec2 ray = abs(mat2(cos(vRay), -sin(vRay), sin(vRay), cos(vRay)) * px);
+        float rays = exp(-ray.x * 2.6 - ray.y * 0.14) + exp(-ray.y * 2.6 - ray.x * 0.14);
+        float light = (core + halo + rays * bright * 0.65) * energy;
         vec3 color = mix(vColor, vec3(1.0, 0.99, 0.97), core * bright * 0.68);
         gl_FragColor = vec4(color, light * vAlpha * edge);
       }
@@ -170,40 +175,53 @@
       }
     `;
 
+    // Chaque traînée décrit une orbite inclinée. Les points sont projetés
+    // comme les étoiles, ce qui conserve la perspective pendant les gestes.
+    const trailLength = 420;
+    const comets = [
+      { radius: .94, speed: .59, phase: -1.05, height: .155, color: [1.32, .68, .21] },
+      { radius: .78, speed: .76, phase: 1.95, height: -.19, color: [.26, .71, 1.4] }
+    ];
+    let trailStart = 0;
     function buildGeometry(compact) {
       let seed = 84173;
       const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
       const gaussian = () => Math.sqrt(-2 * Math.log(Math.max(0.00001, random()))) * Math.cos(TAU * random());
-      const stars = compact ? 4200 : 7200;
-      const dust = compact ? 500 : 900;
-      const background = compact ? 550 : 900;
-      vertexCount = stars + dust + background + 1;
+      const stars = hasHero ? (compact ? 8500 : 18500) : (compact ? 4200 : 7200);
+      const background = compact ? 780 : 1800;
+      trailStart = background + stars;
+      vertexCount = trailStart + (hasHero ? trailLength * comets.length : 0);
       const data = new Float32Array(vertexCount * 13);
-      for (let i = 0; i < vertexCount; i++) {
-        const isDust = i >= stars && i < stars + dust;
-        const isBackground = i >= stars + dust && i < vertexCount - 1;
-        const coreGlow = i === vertexCount - 1;
-        const core = i < (compact ? 55 : 90);
-        const phase = random();
-        const strand = i % 5;
-        const across = gaussian() * (isDust ? .045 : .009 + random() * .016);
+      for (let i = 0; i < trailStart; i++) {
+        const bg = i >= stars;
+        const core = i % 15 === 0;
+        const r = core ? Math.pow(random(), 1.8) * .32 : .055 + random() * 1.09;
+        const arm = (i % 2) * Math.PI;
+        const spur = i % 5 === 0;
+        const phase = spiral.rate * Math.log(1 + r * spiral.bend);
+        const angle = core ? random() * TAU : phase + arm + (spur ? .93 + .48 * Math.sin(r * 7 + phase + arm + .93) : 0)
+          + gaussian() * (i % 4 === 0 ? .55 : .18) + .09 * Math.sin(24 * r + arm);
+        const elevation = gaussian() * (core ? .065 : (random() < .08 ? .12 : .023 + r * .013));
         const luminosity = random();
-        let size = .45 + random() * 1.1;
-        let alpha = .28 + random() * .5;
-        if (luminosity > .94) { size = 2.3 + Math.pow(random(), 2) * 3.8; alpha = .85; }
-        if (luminosity > .994) { size = 6 + random() * 2; alpha = 1.15; }
-        let kind = core ? 4 : 0;
-        if (core) { size = .6 + random() * 2; alpha = .35 + random() * .4; }
-        if (isDust) { kind = 1; size = 2.5 + random() * 3; alpha = .16 + random() * .24; }
-        if (isBackground) { kind = 2; size = .45 + Math.pow(random(), 8) * 2; alpha = .1 + random() * .3; }
-        if (coreGlow) { kind = 3; size = compact ? 14 : 19; alpha = .75; }
-        const warm = core || random() < .29;
-        const color = coreGlow ? [1, .91, .78] : warm
-          ? [1.1, .46 + random() * .3, .2 + random() * .2]
-          : [.28 + random() * .2, .58 + random() * .2, 1.15];
-        data.set([phase, strand, across, random(), size, alpha, kind, ...color,
-          random() * 2 - 1, random() * 2 - 1, random()], i * 13);
+        const depth = random();
+        const size = bg ? .55 + 1.95 * Math.pow(depth, 6) : .48 + random() * .75
+          + (luminosity > .996 ? 3.4 : luminosity > .96 ? 1.12 : 0);
+        const alpha = bg ? .12 + depth * .34 : .135 + luminosity * .54;
+        const warm = core || random() < .16 + .6 * (1 - smooth((r - .16) / .42));
+        const color = warm ? [1.18, .36 + random() * .41, .15 + random() * .27]
+          : random() < .17 ? [.76, .64, 1.13] : [.21 + random() * .29, .55 + random() * .34, 1.22];
+        data.set([Math.cos(angle) * r, Math.sin(angle) * r, elevation, random(), size, alpha, bg ? 2 : 0,
+          ...color, random() * 2 - 1, random() * 2 - 1, depth], i * 13);
       }
+      if (hasHero) comets.forEach(({ color }, index) => {
+        for (let i = 0; i < trailLength; i++) {
+          const t = i / trailLength;
+          const size = i === 0 ? 6.4 : 1.16 - .44 * t;
+          const alpha = i === 0 ? 1.85 : .49 * (1 - t) ** 2;
+          data.set([t, 0, 0, .51, size, alpha, 3, ...color, 0, 0, .5],
+            (trailStart + index * trailLength + i) * 13);
+        }
+      });
       positions = new Float32Array(vertexCount * 5);
       // x/y décalage, x/y vitesse, masse. Aucun objet créé par particule/frame.
       momentum = new Float32Array(vertexCount * 5);
@@ -212,26 +230,20 @@
       return data;
     }
 
-    function buildPaths() {
-      // Tracés propres au site : cinq courants inégaux, pas le chiffre de la référence.
-      const definitions = [
-        [1.28, 1.62, -.4, .22], [1.16, 1.49, -.17, -.24],
-        [1.31, 1.57, -.62, .35], [1.07, 1.25, 2.8, -.28], [.96, 1.4, 3.08, .18]
-      ];
-      definitions.forEach(([radius, turns, phase, depth]) => {
-        const table = new Float32Array(513 * 8);
-        for (let j = 0; j <= 512; j++) {
-          const phasePosition = j / 512;
-          const t = phasePosition + .22 * Math.sin(TAU * phasePosition) / TAU;
-          const r = .035 + radius * Math.pow(t, .82);
-          const angle = phase + turns * TAU * Math.pow(t, .7);
-          const x = Math.cos(angle) * r + .18 * t * t;
-          const y = Math.sin(angle) * r * (1 + .14 * t) - .16 * t * t;
-          table.set([x, y, Math.sin(t * Math.PI * 1.35 + phase) * depth * Math.sin(Math.PI * t), Math.cos(angle), Math.sin(angle),
-            smooth(phasePosition / .055) * smooth((1 - phasePosition) / .055), .64 + .36 * Math.pow(Math.sin(Math.PI * t), .68), 0], j * 8);
-        }
-        paths.push(table);
-      });
+    function updateView(spread) {
+      const opening = Math.pow(1 - intro, 3);
+      const dive = flight < 1 ? Math.pow(Math.sin(Math.PI * flight), 2) : 0;
+      const breathing = .5 + .5 * Math.sin(time * .29);
+      view.x = anchorX + pointerX * 11;
+      view.y = anchorY + pointerY * 9;
+      view.approach = dive + opening * .72;
+      view.scale = scale * (1 + opening * .72 + dive * 1.24 + breathing * .034 + spread * .9);
+      view.spin = -.48 + yaw + pointerX * .23 + time * .083 - opening * 1.44 + dive * .68;
+      view.tilt = clamp(.92 + pitch + pointerY * .13 + .129 * Math.sin(time * .285) + opening * .43 + dive * .33, .035, 1.414);
+      view.roll = -.32 + .065 * Math.sin(time * .17) + pointerX * .054 + opening * .26 - dive * .13;
+      view.alpha = 1 - smooth(spread / .78);
+      view.time = time;
+      view.pulse = flight < 1 ? flight * 2.45 - .55 : (intro < 1 ? intro * 2.4 - .54 : 2);
     }
 
     function clearMomentum() {
@@ -243,17 +255,11 @@
       const mix = (a, b, t) => a + (b - a) * t;
       const fract = n => n - Math.floor(n);
       const spread = reduced ? (scrollProgress > .5 ? 1 : 0) : scrollProgress;
-      const opening = 1 - Math.pow(1 - (reduced ? 1 : intro), 3);
       const fieldX = rtl ? 1 - scene.x : scene.x;
-      const rotations = [];
-      for (let l = 0; l < 5; l++) {
-        const lag = 1 - Math.exp(-dt * (returning ? 5.5 : 14) / (1 + (.18 + l * .17) * .68 * 2.5));
-        layerYaw[l] += (yaw - layerYaw[l]) * lag;
-        layerPitch[l] += (pitch - layerPitch[l]) * lag;
-        const ay = -.13 + layerYaw[l] + pointerX * .2 + Math.sin(time * .11) * .10;
-        const ax = -.30 + layerPitch[l] + pointerY * .10 + Math.sin(time * .09 + l * .1) * .06;
-        rotations.push([Math.cos(ay), Math.sin(ay), Math.cos(ax), Math.sin(ax)]);
-      }
+      updateView(spread);
+      const ca = Math.cos(view.spin), sa = Math.sin(view.spin);
+      const ci = Math.cos(view.tilt), si = Math.sin(view.tilt);
+      const cr = Math.cos(view.roll), sr = Math.sin(view.roll);
       let dx = 0, dy = 0, segmentLength = 0, impulseX = 0, impulseY = 0;
       const strokes = cursor && previousCursor && !drag && scrollCooldown <= 0 && playing();
       if (strokes) {
@@ -267,51 +273,43 @@
       const returnDecay = Math.exp(-dt);
       const hasCoast = coastRemaining > 0;
       // Le rendu et la physique partagent cette projection : le sillage reste attaché aux étoiles.
-      for (let i = 0, a = 0, o = 0; i < vertexCount; i++, a += 13, o += 5) {
-        const seed = vertices[a + 3], kind = vertices[a + 6], layer = vertices[a + 1];
+      const count = view.alpha > 0 ? vertexCount : trailStart;
+      for (let i = 0, a = 0, o = 0; i < count; i++, a += 13, o += 5) {
+        let x = vertices[a], y = vertices[a + 1], z = vertices[a + 2];
+        const seed = vertices[a + 3], kind = vertices[a + 6];
+        if (kind === 3) {
+          const comet = comets[Math.floor((i - trailStart) / trailLength)];
+          const angle = time * comet.speed + comet.phase - x * 1.19;
+          x = Math.cos(angle) * comet.radius;
+          y = Math.sin(angle) * comet.radius;
+          z = Math.sin(angle + 1.3) * comet.height;
+        }
         const sx = vertices[a + 10], sy = vertices[a + 11], depth = vertices[a + 12];
-        const phase = fract(vertices[a] - time * pathSpeeds[layer]);
-        const index = phase * 512, j = Math.min(511, Math.floor(index)) * 8, f = index - Math.floor(index);
-        const path = paths[layer], across = vertices[a + 2];
-        let x = mix(path[j], path[j + 8], f) + path[j + 3] * across;
-        let y = mix(path[j + 1], path[j + 9], f) + path[j + 4] * across;
-        let z = mix(path[j + 2], path[j + 10], f) + sy * .035;
-        let life = mix(path[j + 5], path[j + 13], f);
-        let envelope = mix(path[j + 6], path[j + 14], f);
-        if (kind >= 3) {
-          const r = kind === 3 ? 0 : Math.pow(seed, 2.4) * .2;
-          x = Math.cos(vertices[a] * TAU + time * .07) * r;
-          y = Math.sin(vertices[a] * TAU + time * .07) * r * .75;
-          z = sx * r * .6; life = 1; envelope = 1;
+        const disperse = kind === 2 ? 1 : kind === 3 ? 0 : spread;
+        let px = view.x, py = view.y, life = 1, perspective = 1;
+        if (disperse < 1) {
+          const u = x * ca - y * sa, v = x * sa + y * ca;
+          const up = v * ci - z * si, near = v * si + z * ci;
+          perspective = spiral.eye / (spiral.eye - near);
+          px += (u * cr - up * sr) * view.scale * perspective;
+          py += (u * sr + up * cr) * view.scale * perspective;
+          const r = Math.sqrt(x * x + y * y);
+          const wave = clamp(1 - Math.abs(r - view.pulse) * 7.5, 0, 1);
+          life = kind === 3 ? (.75 + near * .55) * view.alpha
+            : (1 - smooth((r - .72) / .43)) * (1 + near * .38 + wave * 1.5);
+          perspective *= 1 + .21 * wave + .35 * (view.scale / scale - 1);
         }
-        if (kind === 1) {
-          const dustPhase = fract(seed + time * .036);
-          x += path[j + 4] * (dustPhase - .5) * .13;
-          y -= path[j + 3] * (dustPhase - .5) * .13;
-          life *= smooth(dustPhase / .1) * smooth((1 - dustPhase) / .1);
-          life *= .25 + .75 * Math.pow(.5 + .5 * Math.cos(TAU * (phase - time * pathSpeeds[layer] * .7)), 8);
-        }
-        const rotation = rotations[layer];
-        const cy = rotation[0], syaw = rotation[1], cx = rotation[2], sp = rotation[3];
-        const xx = x * cy + z * syaw, zz = z * cy - x * syaw;
-        const yy = y * cx + zz * sp;
-        z = zz * cx - y * sp;
-        const perspective = 3.6 / (3.6 - z * .8);
-        let px = anchorX + xx * scale * perspective * (1 + (1 - opening) * .75);
-        let py = anchorY + yy * scale * perspective * (1 + (1 - opening) * .75);
-        px += pointerX * (9 + z * 18); py += pointerY * (9 + z * 18);
-        const disperse = kind === 2 ? 1 : spread;
         if (disperse > 0) {
           const speed = .4 + depth * .4;
           let fx = sx * .55 + .5 + Math.sin(seed * 29 + time * speed) * (.014 + depth * .025);
           let fy = fract(sy * .5 + .5 + travel * (.012 + depth * depth * .035) + Math.cos(seed * 41 + time * speed * .73) * .028);
           if (kind !== 2 && scene.ribbon > 0) {
-            const along = fract(vertices[a] + time * .014) * 1.4 - .7;
+            const along = fract(seed + time * .014) * 1.4 - .7;
             fx = mix(fx, along + .5, scene.ribbon);
             fy = mix(fy, .5 + Math.sin(along * 4 + travel * .45) * .3 + sy * .055, scene.ribbon);
           }
           if (kind !== 2 && scene.orbit > 0) {
-            const angle = vertices[a] * TAU + time * (.045 + depth * .026);
+            const angle = seed * TAU + time * (.045 + depth * .026);
             const radius = (.28 + depth * .14) * scene.spread;
             fx = mix(fx, fieldX + Math.cos(angle) * radius, scene.orbit);
             fy = mix(fy, scene.y + Math.sin(angle) * radius * .82 + sy * .018, scene.orbit);
@@ -321,7 +319,19 @@
           px = mix(px, fx * width + pointerX * (8 + depth * 20), disperse);
           py = mix(py, fy * height + pointerY * (8 + depth * 20), disperse);
         }
-        life = mix(life, 1, disperse);
+        // Conserver la densité discrète du fond de lecture, même après le survol.
+        if (kind !== 3) life = mix(life, kind === 2 ? .54 : hasHero ? .44 : 1, disperse);
+        if (kind === 2 && spread < 1) {
+          // Survol : les étoiles proches traversent le champ plus vite que le fond.
+          const near = depth * depth * depth;
+          const parallax = view.approach * near * (1 - spread);
+          px += (px - view.x) * parallax * 1.8;
+          py += (py - view.y) * parallax * 1.8;
+          px += (pointerX * 28 + Math.sin(view.spin) * 26) * near * (1 - spread);
+          py += (pointerY * 26 + Math.cos(view.tilt) * 36) * near * (1 - spread);
+          life = mix(.8 + .23 * near, life, spread);
+          life *= 1 + .6 * parallax;
+        }
         if (coastRemaining > 0 && dt > 0) {
           const mass = momentum[o + 4], dragRate = 2.3 / Math.sqrt(mass), decay = Math.exp(-dragRate * dt);
           const integration = (returnDecay - decay) / (dragRate - 1);
@@ -340,7 +350,7 @@
           }
         }
         positions[o] = px + momentum[o]; positions[o + 1] = py + momentum[o + 1];
-        positions[o + 2] = envelope * mix(perspective, .9 + depth * .35, disperse);
+        positions[o + 2] = mix(perspective, .9 + depth * .35, disperse);
         positions[o + 3] = life;
         positions[o + 4] = hasCoast ? Math.min(1, Math.hypot(momentum[o + 2], momentum[o + 3]) / 100) : 0;
       }
@@ -354,6 +364,7 @@
     function freeResources() {
       if (!gl) return;
       freeTargets();
+      if (volume) { volume.dispose(); volume = null; }
       if (post) { gl.deleteBuffer(post.buffer); gl.deleteProgram(post.program); post = null; }
       if (buffer) gl.deleteBuffer(buffer);
       if (motionBuffer) gl.deleteBuffer(motionBuffer);
@@ -493,7 +504,7 @@
         });
         if (positions) gl.bufferData(gl.ARRAY_BUFFER, positions.byteLength, gl.DYNAMIC_DRAW);
         uniforms = {};
-        ['uViewport', 'uCamera', 'uPointer', 'uHover', 'uTime', 'uIntro', 'uScroll', 'uDpr', 'uPointMax', 'uMobile', 'uRtl', 'uScene', 'uReading'].forEach(name => {
+        ['uViewport', 'uCamera', 'uPointer', 'uHover', 'uTime', 'uIntro', 'uScroll', 'uDpr', 'uPointMax', 'uMobile', 'uRtl', 'uScene', 'uReading', 'uEdge'].forEach(name => {
           uniforms[name] = gl.getUniformLocation(program, name);
           if (uniforms[name] === null) throw new Error('Uniform unavailable');
         });
@@ -502,6 +513,15 @@
         // Canvas opaque : évite la seconde prémultiplication du compositeur HTML.
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.clearColor(0.025, 0.04, 0.065, 1);
         post = createPost();
+        if (hasHero && window.createGalaxyVolume) {
+          try {
+            volume = window.createGalaxyVolume(gl, compile, screenVertex, heroMaskSource, spiral, stage.clientWidth <= 900);
+          } catch (error) {
+            // Les étoiles restent autonomes sur les GPU limités.
+            console.warn('Galaxy volume unavailable', error);
+          }
+          canvas.dataset.volume = volume ? 'active' : 'unavailable';
+        }
         if (!post) canvas.dataset.bloom = 'unavailable';
         return true;
       } catch (_) {
@@ -542,12 +562,14 @@
       height = Math.max(1, stage.clientHeight || window.innerHeight);
       mobile = width <= 900; rtl = root.dir === 'rtl';
       dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75);
-      surfaceRect = sceneWindow ? sceneWindow.getBoundingClientRect() : { left:0, top:0, width, height };
+      surfaceRect = sceneWindow ? sceneWindow.getBoundingClientRect() : { left:0, top:0, right:width, bottom:height, width, height };
       const heroRect = hasHero ? hero.getBoundingClientRect() : null;
       // Le plan suit le hero, puis les mêmes étoiles forment les scènes suivantes.
+      view.edgeX = rtl ? width - surfaceRect.right : surfaceRect.left;
+      view.edgeY = surfaceRect.bottom - 12;
       anchorX = surfaceRect.left + surfaceRect.width * 0.5;
-      anchorY = Math.max(-height * 0.3, surfaceRect.top + surfaceRect.height * 0.48);
-      scale = Math.min(surfaceRect.width * 0.45, surfaceRect.height * 0.45);
+      anchorY = Math.max(-height * 0.3, surfaceRect.top + surfaceRect.height * 0.435);
+      scale = Math.max(1, Math.min(surfaceRect.width * .49, surfaceRect.height * .59));
       scrollProgress = heroRect ? smooth(-heroRect.top / Math.max(1, heroRect.height * (mobile ? 0.48 : 0.85))) : 1;
       if (heroRect && heroRect.bottom < 0) cancelDrag();
       measureScene(); updateControls();
@@ -575,7 +597,9 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, hasBloom ? targets[0].framebuffer : null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(hasBloom ? 0 : 0.016, hasBloom ? 0 : 0.026, hasBloom ? 0 : 0.037, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(program);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (volume) volume.draw(view, width, height, mobile, rtl);
+      gl.useProgram(program);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       attributes.forEach(attribute => {
@@ -588,6 +612,7 @@
         gl.vertexAttribPointer(attribute.location, attribute.size, gl.FLOAT, false, 20, attribute.offset);
       });
       gl.uniform2f(uniforms.uViewport, width, height);
+      gl.uniform2f(uniforms.uEdge, view.edgeX, view.edgeY);
       gl.uniform2f(uniforms.uCamera, -0.58 + pitch + pointerY * 0.16, -0.16 + yaw + pointerX * 0.28);
       gl.uniform2f(uniforms.uPointer, pointerX, pointerY);
       gl.uniform1f(uniforms.uHover, cursor && playing() ? 1 : 0);
@@ -600,7 +625,7 @@
       gl.uniform1f(uniforms.uDpr, dpr);
       gl.uniform1f(uniforms.uPointMax, maxPoint);
       gl.uniform1f(uniforms.uMobile, mobile ? 1 : 0); gl.uniform1f(uniforms.uRtl, rtl ? 1 : 0);
-      gl.drawArrays(gl.POINTS, 0, vertexCount);
+      gl.drawArrays(gl.POINTS, 0, view.alpha > 0 ? vertexCount : trailStart);
       if (hasBloom) composite();
     }
     function playing() {
@@ -612,12 +637,28 @@
       const animate = playing();
       if (animate) {
         const dt = lastTime ? clamp((timestamp - lastTime) / 1000, 0, 0.05) : 0;
-        lastTime = timestamp; time += dt; intro = Math.min(1, intro + dt / 5.5);
+        lastTime = timestamp; time += dt; intro = Math.min(1, intro + dt / 4.2);
+        if (flight < 1) {
+          flight = Math.min(1, flight + dt / 4);
+          if (flight === 1) sceneWindow.classList.remove('diving');
+        }
         scrollCooldown = Math.max(0, scrollCooldown - dt);
         const damping = 1 - Math.exp(-dt * 5.5);
         pointerX += (hoverX - pointerX) * damping;
         pointerY += (hoverY - pointerY) * damping;
-        if (!drag && returning) targetYaw = targetPitch = 0;
+        // Conserver l'élan du dernier geste, puis revenir à l'inclinaison de repos.
+        if (!drag && returning) {
+          const brake = Math.exp(-dt * 3.8);
+          targetYaw += velocityYaw * (1 - brake) / 3.8;
+          targetPitch = clamp(targetPitch * Math.exp(-dt * 1.15) + velocityPitch * dt, -.95, .60);
+          velocityYaw *= brake;
+          velocityPitch *= brake;
+        }
+        // Recadrer les deux angles ensemble pour ne jamais bloquer les tours successifs.
+        if (Math.abs(yaw) > Math.PI) {
+          const turns = Math.round(yaw / TAU) * TAU;
+          yaw -= turns; targetYaw -= turns;
+        }
         yaw += (targetYaw - yaw) * (1 - Math.exp(-dt * (returning ? 5.5 : 14)));
         pitch += (targetPitch - pitch) * (1 - Math.exp(-dt * (returning ? 5.5 : 14)));
       } else lastTime = 0;
@@ -649,7 +690,7 @@
         replay.disabled = !available || paused || reduced || lost;
         replay.hidden = !available || scrollProgress > 0.12;
       }
-      if (hint) hint.style.opacity = paused || reduced ? '0' : '1';
+      if (hint) hint.style.opacity = paused || reduced || scrollProgress > .12 ? '0' : '1';
       if (!motion) return;
       motion.setAttribute('aria-pressed', String(paused));
       const label = motion.querySelector('span[data-i18n]');
@@ -674,18 +715,28 @@
       releaseDrag();
       clearMomentum(); returning = true;
       targetYaw = targetPitch = velocityYaw = velocityPitch = hoverX = hoverY = 0;
-      if (restart) { intro = 0; time = simulatedTime = 0; yaw = pitch = pointerX = pointerY = 0; layerYaw.fill(0); layerPitch.fill(0); }
+      flight = 1;
+      sceneWindow.classList.remove('diving');
+      if (restart) { intro = 0; time = simulatedTime = 0; yaw = pitch = pointerX = pointerY = 0; }
       schedule();
     }
+    // Même action au clic, au toucher et par activation clavier du bouton.
+    surface?.addEventListener('click', event => {
+      if (!playing() || (event.detail > 0 && dragged) || flight < 1) return;
+      flight = 0;
+      sceneWindow.classList.add('diving');
+      schedule();
+    });
     surface?.addEventListener('pointerdown', event => {
       if (!playing() || (event.button !== undefined && event.button !== 0) || event.isPrimary === false) return;
       velocityYaw = velocityPitch = 0;
-      returning = false; previousCursor = cursor = null;
+      dragged = returning = false; previousCursor = cursor = null;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, t: event.timeStamp, touch: event.pointerType === 'touch', accepted: event.pointerType !== 'touch' };
       if (drag.accepted) { surface.setPointerCapture(event.pointerId); surface.dataset.dragging = 'true'; }
     });
     surface?.addEventListener('pointermove', event => {
       if (!drag || event.pointerId !== drag.id || !playing()) return;
+      if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= 8) dragged = true;
       if (!drag.accepted) {
         const dx = Math.abs(event.clientX - drag.startX), dy = Math.abs(event.clientY - drag.startY);
         if (dy > 8 && dy > dx) { releaseDrag(); return; }
@@ -694,8 +745,8 @@
       }
       const deltaX = event.clientX - drag.x, deltaY = event.clientY - drag.y;
       const dt = clamp((event.timeStamp - drag.t) / 1000, 0.008, 0.08);
-      targetYaw = clamp(targetYaw + deltaX * 0.005, -Math.PI * 4, Math.PI * 4);
-      targetPitch = clamp(targetPitch + deltaY * 0.005, -1.2, 1.2);
+      targetYaw += deltaX * (mobile ? .009 : .006);
+      targetPitch = clamp(targetPitch + deltaY * .005, -.95, .60);
       velocityYaw = clamp(deltaX * 0.006 / dt, -2.5, 2.5);
       velocityPitch = clamp(deltaY * 0.004 / dt, -1.5, 1.5);
       drag.x = event.clientX; drag.y = event.clientY; drag.t = event.timeStamp;
@@ -718,7 +769,7 @@
       if (event.key === 'Home' || event.key === 'Escape') resetView(false);
       else if (event.key === 'ArrowLeft') targetYaw -= 0.16;
       else if (event.key === 'ArrowRight') targetYaw += 0.16;
-      else targetPitch = clamp(targetPitch + (event.key === 'ArrowUp' ? -0.12 : 0.12), -0.9, 1.1);
+      else targetPitch = clamp(targetPitch + (event.key === 'ArrowUp' ? -0.12 : 0.12), -.95, .60);
       schedule();
     });
     window.addEventListener('pointermove', event => {
@@ -739,7 +790,7 @@
     window.addEventListener('hq:languagechange', () => { updateControls(); schedule(true); });
     const onReduced = event => {
       reduced = event.matches;
-      if (reduced) { intro = 1; hoverX = hoverY = pointerX = pointerY = 0; cancelDrag(); clearMomentum(); }
+      if (reduced) { sceneWindow?.classList.remove('diving'); intro = flight = 1; hoverX = hoverY = pointerX = pointerY = 0; cancelDrag(); clearMomentum(); }
       updateControls(); stop(); schedule();
     };
     if (media.addEventListener) media.addEventListener('change', onReduced);
@@ -765,7 +816,7 @@
     });
     canvas.addEventListener('webglcontextlost', event => {
       event.preventDefault(); lost = true; cancelDrag(); stop();
-      program = null; buffer = null; motionBuffer = null; post = null; targets = []; targetWidth = targetHeight = 0;
+      program = null; buffer = null; motionBuffer = null; post = null; volume = null; targets = []; targetWidth = targetHeight = 0;
       clearMomentum();
       setAvailability(false);
     });
@@ -781,7 +832,6 @@
     try {
       gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
     } catch (_) { gl = null; }
-    buildPaths();
     setAvailability(Boolean(gl && createResources()));
     setPause(paused); schedule(true);
   }

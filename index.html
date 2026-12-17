@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
 <link rel="stylesheet" href="css/theme.css">
-<link rel="stylesheet" href="css/experience.css">
+<link rel="stylesheet" href="css/experience.css?v=spiral-1">
 <link rel="stylesheet" href="css/ambient.css">
 <link rel="stylesheet" href="css/devices.css?v=app-captures-sharp-1">
 </head>
@@ -72,8 +72,8 @@
       <p class="hero-note" data-i18n="hero_note">Gratuit. Sans publicité. Disponible hors-ligne.</p>
     </div>
     <div class="galaxy-window">
-      <button id="galaxy-interaction" class="galaxy-interaction" type="button" aria-label="Faites glisser ou utilisez les flèches pour tourner la galaxie. Origine pour recentrer." data-i18n-label="galaxy_interaction" aria-describedby="galaxy-hint" hidden></button>
-      <p id="galaxy-hint" class="galaxy-hint" hidden><i class="fas fa-arrows-up-down-left-right" aria-hidden="true"></i><span data-i18n="galaxy_hint">Faites glisser pour explorer</span></p>
+      <button id="galaxy-interaction" class="galaxy-interaction" type="button" aria-label="Faites glisser ou utilisez les flèches pour tourner la galaxie. Appuyez pour plonger. Origine pour recentrer." data-i18n-label="galaxy_interaction" aria-describedby="galaxy-hint" hidden></button>
+      <p id="galaxy-hint" class="galaxy-hint" hidden><i class="fas fa-arrows-up-down-left-right" aria-hidden="true"></i><span data-i18n="galaxy_hint">Glissez pour tourner · Appuyez pour plonger</span></p>
     </div>
   </div>
   <div class="hero-bottom container">
@@ -393,10 +393,11 @@
   <button id="galaxy-replay" class="galaxy-replay" type="button" aria-label="Rejouer la galaxie" data-i18n-label="galaxy_replay" hidden><i class="fas fa-rotate-left" aria-hidden="true"></i></button>
   <button id="motion-toggle" class="motion-toggle" type="button" aria-pressed="false"><i class="fas fa-pause" aria-hidden="true"></i><span data-i18n="motion_pause">Mettre les animations en pause</span></button>
 </div>
-<script src="js/i18n.js"></script>
+<script src="js/i18n.js?v=spiral-1"></script>
 <script src="js/site.js?v=app-captures-2026"></script>
 <script src="js/experience.js?v=phones-1"></script>
-<script src="js/ambient.js"></script>
+<script src="js/galaxy.js?v=spiral-1"></script>
+<script src="js/ambient.js?v=spiral-1"></script>
 <script src="js/devices.js?v=phones-1"></script>
 </body>
 </html>
