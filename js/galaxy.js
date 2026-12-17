@@ -61,6 +61,8 @@ window.createGalaxyVolume = (gl, compile, vertexSource, heroMaskSource, spiral, 
     uniform vec3 uAngles;
     uniform vec2 uFade;
     uniform vec3 uEye;
+    uniform float uStretch;
+    uniform vec4 uWake;
     // Les deux canaux contiennent deux tranches voisines d'un bruit 3D.
     // La nébuleuse reste à sa place lorsque le regard change d'angle.
     uniform sampler2D uMist;
@@ -77,7 +79,11 @@ window.createGalaxyVolume = (gl, compile, vertexSource, heroMaskSource, spiral, 
 
     void main() {
       vec2 pixel = vec2(vUv.x, 1.0 - vUv.y) * uSize;
-      vec2 sky = pixel - uCenter;
+      // Légère perturbation du gaz dans le sillage de la poussière.
+      vec2 ray = pixel - uWake.xy;
+      float push = uWake.w * (1.0 - smoothstep(0.0, uWake.z, length(ray)));
+      vec2 sky = pixel - uCenter - ray * (0.55 * push);
+      sky.x /= uStretch;
       vec2 q = rotate(-uAngles.z) * sky / uCamera.x;
       float ci = cos(uAngles.y), si = sin(uAngles.y);
       float d = length(q);
@@ -218,6 +224,7 @@ window.createGalaxyVolume = (gl, compile, vertexSource, heroMaskSource, spiral, 
     const loc = name => gl.getUniformLocation(render, name);
     gl.useProgram(render);
     gl.uniform1i(loc('uMist'), 1);
+    const stretch = loc('uStretch'), wake = loc('uWake');
     const viewport = loc('uSize'), center = loc('uCenter'), camera = loc('uCamera');
     const eye = loc('uEye'), angles = loc('uAngles'), fade = loc('uFade'), edge = loc('uEdge');
     function draw(view, width, height, mobile, rtl) {
@@ -230,6 +237,8 @@ window.createGalaxyVolume = (gl, compile, vertexSource, heroMaskSource, spiral, 
       gl.uniform2f(viewport, width, height);
       gl.uniform2f(edge, view.edgeX, view.edgeY);
       gl.uniform2f(center, view.x, view.y);
+      gl.uniform1f(stretch, view.stretch);
+      gl.uniform4f(wake, view.wakeX, view.wakeY, view.radius, view.wake * view.alpha);
       gl.uniform4f(camera, view.scale, view.time, view.pulse, mobile ? 1 : 0);
       gl.uniform3f(eye, view.side, view.lift, view.eye);
       gl.uniform3f(angles, view.spin, view.tilt, view.roll);

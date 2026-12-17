@@ -12,6 +12,8 @@
     const hasHero = Boolean(hero && surface);
     const root = document.documentElement;
     const stage = canvas.parentElement;
+    const journey = document.querySelector('[data-cosmos=journey]');
+    const journeyHalo = journey?.querySelector('.journey-halo');
     const sceneWindow = surface ? surface.parentElement : null;
     const hint = document.getElementById('galaxy-hint');
     const replay = document.getElementById('galaxy-replay');
@@ -29,7 +31,7 @@
     let simulatedTime = 0, coastRemaining = 0, scrollCooldown = 0;
     let cursor = null, previousCursor = null, returning = false;
     const spiral = { rate: 4.65, bend: 3.65, eye: 2.45 };
-    const view = {};
+    const view = { wake: 0, wakeX: 0, wakeY: 0 };
     let volume = null, flight = 1, dragged = false;
     let post = null, targets = [], targetWidth = 0, targetHeight = 0;
     let targetType = null;
@@ -88,6 +90,7 @@
       uniform vec2 uViewport, uCamera, uPointer;
       uniform vec4 uScene;
       uniform vec2 uReading;
+      uniform vec4 uJourney;
       uniform float uTime, uIntro, uScroll, uDpr, uPointMax, uMobile, uRtl, uHover;
       varying mediump vec3 vColor;
       varying mediump float vAlpha, vSize, vDiameter, vRay, vBlur;
@@ -101,10 +104,21 @@
         float heroMask = galaxyMask(pixel, uViewport.x, uRtl, uMobile) * (1.0 - 0.42 * bg) + 0.14 * bg;
         float clearDistance = abs(pixel.x / uViewport.x - uReading.x);
         float readingMask = mix(0.055, 1.0, smoothstep(uReading.y, uReading.y + 0.13, clearDistance));
-        float mask = mix(heroMask, readingMask * uScene.z, disperse);
+        float thread = uJourney.x * (1.0 - bg);
+        float mobileMask = smoothstep(.28, .46, abs(pixel.x / uViewport.x - .5));
+        float side = mix(pixel.x, uViewport.x - pixel.x, uRtl) / uViewport.x;
+        float margins = mix(smoothstep(.47, .61, side), mobileMask, uMobile * (1.0 - uJourney.w));
+        float chapter = mix(readingMask * uScene.z, .032 + .91 * margins, thread);
+        float mask = mix(heroMask, chapter, smoothstep(.0, .74, disperse));
+        // Garder les mentions lisibles sans interrompre le sillage de part et d'autre.
+        float distanceToBadges = max(uJourney.y - pixel.y, pixel.y - uJourney.z);
+        mask *= mix(.42, 1.0, smoothstep(-4.0, 82.0, distanceToBadges));
+        size *= 1.0 + thread * smoothstep(.28, .85, disperse) * .32;
         float twinkle = 0.84 + 0.16 * sin(uTime * (0.8 + seed * 0.9) + seed * 127.0);
         float cursorLight = exp(-pow(length(pixel - (uPointer * 0.5 + 0.5) * uViewport) / 120.0, 2.0)) * uHover;
-        vColor = aColor * (1.0 + aEnergy * 0.32 + cursorLight * 0.12);
+        float dust = aEnergy * (1.0 - disperse);
+        size *= 1.0 + 0.45 * dust;
+        vColor = aColor * (1.0 + dust * 0.85 + cursorLight * 0.22);
         vAlpha = aStyle.y * mask * twinkle * mix(0.66, 1.0, smoothstep(0.0, 0.18, uIntro));
         vAlpha *= aScreen.w;
         vAlpha *= mix(1.0, mix(0.82, 0.55, bg), uMobile);
@@ -260,11 +274,12 @@
       view.lift = .095 * Math.cos(drift * 1.7) + pointerY * .135 - dive * .1;
       view.x = anchorX + pointerX * 9 + scale * (.052 * Math.sin(drift) + .36 * arc + .18 * dive);
       view.y = anchorY + pointerY * 7 + scale * (.042 * Math.cos(drift * 1.6) - .16 * dive);
-      view.scale = scale * spiral.eye / view.eye * (1 + spread * .8);
+      view.stretch = mobile ? 1.09 : 1.16;
+      view.scale = scale * spiral.eye / view.eye * (1 - spread * .5);
       view.spin = -.63 + yaw + pointerX * .12 + .14 * Math.sin(drift) - opening * .93 + dive * .56;
       view.tilt = clamp(.87 + pitch + .15 * Math.sin(yaw) + pointerY * .12 + .16 * Math.sin(drift * 1.32) + opening * .37 + dive * .34, .04, 1.38);
       view.roll = -.32 + .09 * Math.sin(time * .17) + pointerX * .055 + opening * .21 - arc * .2;
-      view.alpha = 1 - smooth(spread / .78);
+      view.alpha = 1 - smooth(spread / (mobile ? .54 : .65));
       view.time = time;
       view.pulse = flight < 1 ? flight * 2.45 - .55 : (intro < 1 ? intro * 2.4 - .54 : 2);
     }
@@ -287,7 +302,7 @@
     }
 
     function clearMomentum() {
-      cursor = previousCursor = null; coastRemaining = 0;
+      cursor = previousCursor = null; coastRemaining = view.wake = 0;
       if (momentum) for (let i = 0; i < vertexCount; i++) momentum.fill(0, i * 5, i * 5 + 4);
     }
 
@@ -296,6 +311,7 @@
       const fract = n => n - Math.floor(n);
       const spread = reduced ? (scrollProgress > .5 ? 1 : 0) : scrollProgress;
       const fieldX = rtl ? 1 - scene.x : scene.x;
+      const link = view.link;
       updateView(spread);
       if (spread < 1) updateFlow();
       const ca = Math.cos(view.spin), sa = Math.sin(view.spin);
@@ -308,10 +324,21 @@
         segmentLength = dx * dx + dy * dy;
         const cap = Math.min(1, height * .09 / Math.max(1, Math.sqrt(segmentLength)));
         impulseX = dx * cap; impulseY = dy * cap;
-        if (segmentLength > .01) coastRemaining = 6;
+        if (segmentLength > .01) coastRemaining = 9;
       }
-      const radius = Math.max(88, height * .0125);
-      const returnDecay = Math.exp(-dt);
+      // Le sillage est ample dans les bras et reste discret sur les pages de lecture.
+      const stirring = view.alpha;
+      const radius = mix(88, clamp(scale * .48, 105, 185), stirring);
+      const force = Math.hypot(impulseX, impulseY) * stirring;
+      const maxSpeed = mix(height * .25, clamp(scale * 1.58, 350, 680), stirring);
+      const returnRate = 1 - .28 * stirring;
+      const returnDecay = Math.exp(-dt * returnRate);
+      if (force > .1) {
+        view.wakeX = cursor.x;
+        view.wakeY = cursor.y;
+      }
+      view.wake = Math.max(view.wake * Math.exp(-dt * 4.2), Math.min(1, force / 16));
+      view.radius = radius;
       const hasCoast = coastRemaining > 0;
       // Le rendu et la physique partagent cette projection : le sillage reste attaché aux étoiles.
       const focal = view.eye * view.scale;
@@ -320,8 +347,11 @@
         let x = vertices[a], y = vertices[a + 1], z = vertices[a + 2];
         const seed = vertices[a + 3], kind = vertices[a + 6];
         const sx = vertices[a + 10], sy = vertices[a + 11], depth = vertices[a + 12];
-        const disperse = kind === 2 ? 1 : kind >= 3 ? 0 : spread;
-        let px = view.x, py = view.y, life = 1, perspective = 1;
+        // Les bords se détachent avant le cœur, sans changer l'identité des étoiles.
+        const release = link > 0 && spread > 0 && spread < 1
+          ? mix(spread, smooth((spread - .13 * depth) / .64), link) : spread;
+        const disperse = kind === 2 ? 1 : kind >= 3 ? 0 : release;
+        let px = view.x, py = view.y, life = 1, perspective = 1, cycleFade = 1;
         if (disperse < 1) {
           let r = Math.sqrt(x * x + y * y);
           if (kind === 0) {
@@ -336,7 +366,7 @@
             x = vx * c - vy * s;
             y = vy * c + vx * s;
             z += x * flow[j + 2] + y * flow[j + 3] + .14 * x * y + .09 * sy * s;
-            life = smooth(Math.min(cycle, 1 - cycle) * 7);
+            cycleFade = smooth(Math.min(cycle, 1 - cycle) * 7);
           } else if (kind === 3) {
             const comet = comets[Math.floor((i - trailStart) / trailLength)];
             const angle = time * comet.speed + comet.phase - x * .87;
@@ -360,7 +390,7 @@
           const shift = near / view.eye;
           const dx = (u - view.side * shift) * focal / distance;
           const dy = (up - view.lift * shift) * focal / distance;
-          px += dx * cr - dy * sr;
+          px += (dx * cr - dy * sr) * view.stretch;
           py += dx * sr + dy * cr;
           const wave = clamp(1 - Math.abs(r - view.pulse) * 7.5, 0, 1);
           if (kind === 4) {
@@ -374,27 +404,54 @@
           }
         }
         if (disperse > 0) {
-          const speed = .4 + depth * .4;
-          let fx = sx * .55 + .5 + Math.sin(seed * 29 + time * speed) * (.014 + depth * .025);
-          let fy = fract(sy * .5 + .5 + travel * (.012 + depth * depth * .035) + Math.cos(seed * 41 + time * speed * .73) * .028);
-          if (kind !== 2 && scene.ribbon > 0) {
-            const along = fract(seed + time * .014) * 1.4 - .7;
-            fx = mix(fx, along + .5, scene.ribbon);
-            fy = mix(fy, .5 + Math.sin(along * 4 + travel * .45) * .3 + sy * .055, scene.ribbon);
+          let fx = 0, fy = 0;
+          if (kind !== 0 || link < 1) {
+            const speed = .4 + depth * .4;
+            fx = sx * .55 + .5 + Math.sin(seed * 29 + time * speed) * (.014 + depth * .025);
+            fy = fract(sy * .5 + .5 + travel * (.012 + depth * depth * .035) + Math.cos(seed * 41 + time * speed * .73) * .028);
+            if (kind !== 2 && scene.ribbon > 0) {
+              const along = fract(seed + time * .014) * 1.4 - .7;
+              fx = mix(fx, along + .5, scene.ribbon);
+              fy = mix(fy, .5 + Math.sin(along * 4 + travel * .45) * .3 + sy * .055, scene.ribbon);
+            }
+            if (kind !== 2 && scene.orbit > 0) {
+              const angle = seed * TAU + time * (.045 + depth * .026);
+              const radius = (.28 + depth * .14) * scene.spread;
+              fx = mix(fx, fieldX + Math.cos(angle) * radius, scene.orbit);
+              fy = mix(fy, scene.y + Math.sin(angle) * radius * .82 + sy * .018, scene.orbit);
+            }
           }
-          if (kind !== 2 && scene.orbit > 0) {
-            const angle = seed * TAU + time * (.045 + depth * .026);
-            const radius = (.28 + depth * .14) * scene.spread;
-            fx = mix(fx, fieldX + Math.cos(angle) * radius, scene.orbit);
-            fy = mix(fy, scene.y + Math.sin(angle) * radius * .82 + sy * .018, scene.orbit);
+          if (kind === 0 && link > 0) {
+            // Les étoiles quittent la spirale en suivant trois filets courbes.
+            // Le même grain rejoint ensuite l'orbite du téléphone.
+            const t = seed * 1.44 - .22 + .075 * Math.sin(time * .57 + depth * 2) + .13 * (spread - .5);
+            const strand = (i % 3) - 1;
+            const wave = Math.sin(t * TAU + spread * 1.55 - 1.7 + strand * .25);
+            const thickness = .16 + depth * depth * 1.85;
+            const side = mobile
+              ? (sx < 0 ? .045 : .955) + wave * .064
+              : .815 + .097 * wave + .015 * strand;
+            let tx = (rtl ? 1 - side : side) * width + sx * 32 * thickness;
+            let ty = t * height + sy * 16 * thickness;
+            if (view.ring > 0) {
+              const angle = seed * TAU + time * (.085 + .042 * depth) + .28 * strand;
+              const radius = view.haloR * (1.1 + strand * .117 + .14 * sx * thickness + .077 * Math.sin(angle * 3 + time * .45));
+              tx = mix(tx, view.haloX + radius * Math.cos(angle), view.ring);
+              ty = mix(ty, view.haloY + radius * Math.sin(angle) * .93 + sy * 13 * thickness, view.ring);
+            }
+            fx = mix(fx, tx / width, link);
+            fy = mix(fy, ty / height, link);
           }
-          const openingScale = Math.sin(disperse * Math.PI) * .2;
+          const openingScale = Math.sin(disperse * Math.PI) * .13;
           px += (px - anchorX) * openingScale; py += (py - anchorY) * openingScale;
           px = mix(px, fx * width + pointerX * (8 + depth * 20), disperse);
           py = mix(py, fy * height + pointerY * (8 + depth * 20), disperse);
         }
         // Conserver la densité discrète du fond de lecture, même après le survol.
-        if (kind === 0) life = mix(life, hasHero ? .44 : 1, spread);
+        if (kind === 0) {
+          const fieldLife = hasHero ? mix(.44, mobile ? .63 : .91, link) : 1;
+          life = mix(life, fieldLife, disperse) * mix(cycleFade, 1, smooth((disperse - .87) / .13));
+        }
         if (kind === 2) {
           px += (pointerX * 14 + Math.sin(view.spin) * 22) * depth * (1 - spread);
           py += (pointerY * 12 + Math.cos(view.tilt) * 18) * depth * (1 - spread);
@@ -403,8 +460,8 @@
         if (hasCoast && dt > 0 && kind < 3) {
           const mass = momentum[o + 4];
           if (momentum[o] || momentum[o + 1] || momentum[o + 2] || momentum[o + 3]) {
-            const dragRate = 2.3 / Math.sqrt(mass), decay = Math.exp(-dragRate * dt);
-            const integration = (returnDecay - decay) / (dragRate - 1);
+            const dragRate = (2.3 - .72 * stirring) / Math.sqrt(mass), decay = Math.exp(-dragRate * dt);
+            const integration = (returnDecay - decay) / (dragRate - returnRate);
             momentum[o] = momentum[o] * returnDecay + momentum[o + 2] * integration;
             momentum[o + 1] = momentum[o + 1] * returnDecay + momentum[o + 3] * integration;
             momentum[o + 2] *= decay; momentum[o + 3] *= decay;
@@ -415,10 +472,19 @@
             const rx = ox - dx * projection, ry = oy - dy * projection;
             const distance2 = rx * rx + ry * ry;
             if (distance2 < radius * radius) {
-              const weight = (1 - smooth(Math.sqrt(distance2) / radius)) ** 2;
-              momentum[o + 2] += impulseX * weight * 5.4 / mass;
-              momentum[o + 3] += impulseY * weight * 5.4 / mass;
-              const limit = Math.min(1, height * .25 / Math.max(1, Math.hypot(momentum[o + 2], momentum[o + 3])));
+              const d = Math.sqrt(distance2);
+              const proximity = 1 - smooth(d / radius);
+              const weight = proximity * proximity / mass;
+              // Le geste entraîne les grains et les écarte de part et d'autre
+              // du trajet. Les déviations propres à chaque étoile évitent un bloc compact.
+              const mobility = .32 + .96 * depth;
+              const sweep = force * proximity * mobility / mass;
+              const radial = sweep * 5.2 / (d + 9);
+              const carry = weight * (5.4 + (8 * mobility - 5.4) * stirring);
+              momentum[o + 2] += impulseX * carry + rx * radial + sx * sweep * 5.6;
+              momentum[o + 3] += impulseY * carry + ry * radial + sy * sweep * 5.6;
+              const speedLimit = maxSpeed * (1 + (mobility - 1) * stirring);
+              const limit = Math.min(1, speedLimit / Math.max(1, Math.hypot(momentum[o + 2], momentum[o + 3])));
               momentum[o + 2] *= limit; momentum[o + 3] *= limit;
             }
           }
@@ -426,7 +492,7 @@
         positions[o] = px + momentum[o]; positions[o + 1] = py + momentum[o + 1];
         positions[o + 2] = mix(perspective, .9 + depth * .35, disperse);
         positions[o + 3] = life;
-        positions[o + 4] = hasCoast ? Math.min(1, Math.sqrt(momentum[o + 2] ** 2 + momentum[o + 3] ** 2) / 100) : 0;
+        positions[o + 4] = hasCoast ? Math.min(1, Math.sqrt(momentum[o + 2] ** 2 + momentum[o + 3] ** 2) / maxSpeed) : 0;
       }
       coastRemaining = Math.max(0, coastRemaining - dt);
       if (hasCoast && coastRemaining === 0) for (let i = 0; i < vertexCount; i++) momentum.fill(0, i * 5, i * 5 + 4);
@@ -578,7 +644,7 @@
         });
         if (positions) gl.bufferData(gl.ARRAY_BUFFER, positions.byteLength, gl.DYNAMIC_DRAW);
         uniforms = {};
-        ['uViewport', 'uCamera', 'uPointer', 'uHover', 'uTime', 'uIntro', 'uScroll', 'uDpr', 'uPointMax', 'uMobile', 'uRtl', 'uScene', 'uReading', 'uEdge'].forEach(name => {
+        ['uViewport', 'uCamera', 'uPointer', 'uHover', 'uTime', 'uIntro', 'uScroll', 'uDpr', 'uPointMax', 'uMobile', 'uRtl', 'uScene', 'uReading', 'uEdge', 'uJourney'].forEach(name => {
           uniforms[name] = gl.getUniformLocation(program, name);
           if (uniforms[name] === null) throw new Error('Uniform unavailable');
         });
@@ -638,13 +704,34 @@
       dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75);
       surfaceRect = sceneWindow ? sceneWindow.getBoundingClientRect() : { left:0, top:0, right:width, bottom:height, width, height };
       const heroRect = hasHero ? hero.getBoundingClientRect() : null;
-      // Le plan suit le hero, puis les mêmes étoiles forment les scènes suivantes.
-      view.edgeX = rtl ? width - surfaceRect.right : surfaceRect.left;
-      view.edgeY = surfaceRect.bottom - 12;
-      anchorX = surfaceRect.left + surfaceRect.width * 0.5;
-      anchorY = Math.max(-height * 0.3, surfaceRect.top + surfaceRect.height * 0.435);
+      // Le mouvement commence dans l'accueil et se termine sur le premier
+      // chapitre. Les coordonnées du téléphone incluent son positionnement sticky.
+      const chapter = journey?.getBoundingClientRect();
+      const halo = journeyHalo?.getBoundingClientRect();
+      const scrolled = heroRect ? Math.max(0, -heroRect.top) : 0;
+      const span = mobile ? surfaceRect.bottom + scrolled + height * .12 : chapter ? chapter.top + scrolled : height;
+      scrollProgress = heroRect ? smooth(scrolled / Math.max(1, span)) : 1;
+      const follow = mobile || reduced ? 0 : scrolled * .79;
+      view.edgeX = (rtl ? width - surfaceRect.right : surfaceRect.left) - Math.min(42, surfaceRect.width * .055);
+      view.edgeY = surfaceRect.bottom - 12 + follow;
+      anchorX = surfaceRect.left + surfaceRect.width * .5;
+      anchorY = surfaceRect.top + surfaceRect.height * .435 + follow;
       scale = Math.max(1, Math.min(surfaceRect.width * .49, surfaceRect.height * .59));
-      scrollProgress = heroRect ? smooth(-heroRect.top / Math.max(1, heroRect.height * (mobile ? 0.48 : 0.85))) : 1;
+      view.trustTop = heroRect?.bottom ?? -1000;
+      view.trustBottom = chapter?.top ?? -1000;
+      view.ring = 0;
+      view.link = 0;
+      if (chapter && !reduced) {
+        if (halo?.width) {
+          view.haloX = halo.left + halo.width * .5;
+          view.haloY = halo.top + halo.height * .5;
+          view.haloR = halo.width * .5;
+          view.ring = smooth((height * 1.22 - view.haloY) / (height * .71));
+          view.link = smooth((view.haloY + 40) / (height * .45));
+        } else {
+          view.link = smooth((chapter.top + height * .28) / (height * .82));
+        }
+      }
       if (heroRect && heroRect.bottom < 0) cancelDrag();
       measureScene(); updateControls();
       if (!available || lost) return;
@@ -687,6 +774,7 @@
       });
       gl.uniform2f(uniforms.uViewport, width, height);
       gl.uniform2f(uniforms.uEdge, view.edgeX, view.edgeY);
+      gl.uniform4f(uniforms.uJourney, view.link, view.trustTop, view.trustBottom, view.ring);
       gl.uniform2f(uniforms.uCamera, view.tilt, view.roll);
       gl.uniform2f(uniforms.uPointer, pointerX, pointerY);
       gl.uniform1f(uniforms.uHover, cursor && playing() ? 1 : 0);
@@ -764,7 +852,7 @@
         replay.disabled = !available || paused || reduced || lost;
         replay.hidden = !available || scrollProgress > 0.12;
       }
-      if (hint) hint.style.opacity = paused || reduced || scrollProgress > .12 ? '0' : '1';
+      if (hint) hint.style.opacity = paused || reduced ? '0' : String(1 - smooth(scrollProgress / .055));
       if (!motion) return;
       motion.setAttribute('aria-pressed', String(paused));
       const label = motion.querySelector('span[data-i18n]');
@@ -819,10 +907,13 @@
       }
       const deltaX = event.clientX - drag.x, deltaY = event.clientY - drag.y;
       const dt = clamp((event.timeStamp - drag.t) / 1000, 0.008, 0.08);
-      targetYaw += deltaX * (mobile ? .009 : .006);
-      targetPitch = clamp(targetPitch + deltaY * .005, -.95, .60);
-      velocityYaw = clamp(deltaX * 0.006 / dt, -2.5, 2.5);
-      velocityPitch = clamp(deltaY * 0.004 / dt, -1.5, 1.5);
+      // Les angles pilotent la vue. Une rotation négative fait suivre
+      // le premier plan au pointeur, y compris pendant l'élan au relâchement.
+      const turn = -deltaX * (mobile ? .009 : .006), tilt = -deltaY * .005;
+      targetYaw += turn;
+      targetPitch = clamp(targetPitch + tilt, -.95, .60);
+      velocityYaw = clamp(turn / dt, -2.5, 2.5);
+      velocityPitch = clamp(tilt / dt, -1.5, 1.5);
       drag.x = event.clientX; drag.y = event.clientY; drag.t = event.timeStamp;
     });
     surface?.addEventListener('pointerup', event => {
@@ -841,9 +932,9 @@
       event.preventDefault(); cancelDrag();
       returning = false;
       if (event.key === 'Home' || event.key === 'Escape') resetView(false);
-      else if (event.key === 'ArrowLeft') targetYaw -= 0.16;
-      else if (event.key === 'ArrowRight') targetYaw += 0.16;
-      else targetPitch = clamp(targetPitch + (event.key === 'ArrowUp' ? -0.12 : 0.12), -.95, .60);
+      else if (event.key === 'ArrowLeft') targetYaw += 0.16;
+      else if (event.key === 'ArrowRight') targetYaw -= 0.16;
+      else targetPitch = clamp(targetPitch + (event.key === 'ArrowUp' ? 0.12 : -0.12), -.95, .60);
       schedule();
     });
     window.addEventListener('pointermove', event => {
