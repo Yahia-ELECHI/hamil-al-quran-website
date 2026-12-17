@@ -60,7 +60,19 @@ window.createGalaxyVolume = (gl, compile, vertexSource, heroMaskSource, spiral, 
     uniform vec4 uCamera;
     uniform vec3 uAngles;
     uniform vec2 uFade;
-    const float distanceToEye = ${spiral.eye.toFixed(3)};
+    uniform vec3 uEye;
+    // Les deux canaux contiennent deux tranches voisines d'un bruit 3D.
+    // La nébuleuse reste à sa place lorsque le regard change d'angle.
+    uniform sampler2D uMist;
+    float mist(vec3 p) {
+      vec3 cell = floor(p);
+      vec3 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      vec2 uv = cell.xy + f.xy + cell.z * vec2(37.0, 17.0);
+      vec2 pair = texture2D(uMist, (uv + .5) / 256.0).ra;
+      return mix(pair.x, pair.y, f.z);
+    }
+
     mat2 rotate(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
 
     void main() {
@@ -72,28 +84,50 @@ window.createGalaxyVolume = (gl, compile, vertexSource, heroMaskSource, spiral, 
       float glow = length(q * vec2(1.0, 1.28));
       float mask = uFade.x * galaxyMask(pixel, uSize.x, uFade.y, uCamera.w);
       if (mask < 0.001 || d > 2.0) discard;
-      // Intersections du rayon de vue avec les strates du disque incliné.
-      float slope = distanceToEye * ci + q.y * si;
+      // Intersection du rayon avec les couches de la nébuleuse, de l'arrière
+      // vers l'observateur. uEye.z varie aussi pendant l'approche.
+      float slope = uEye.z * ci + (q.y - uEye.y) * si;
+      float altitude = uEye.z * ci - uEye.y * si;
       mat2 spin = rotate(-uAngles.x);
       vec3 color = vec3(0.042, 0.066, 0.145) * exp(-1.72 * glow * glow);
-      float bulge = length(q * vec2(1.0, 1.55));
-      color += vec3(0.68, 0.31, 0.086) * exp(-7.3 * bulge);
+      float bulge = length(q * vec2(1.0, 1.31));
+      color += vec3(0.63, 0.275, 0.074) * exp(-7.3 * bulge);
       float pulse = uCamera.z;
+      float t = uCamera.y;
       if (slope > 0.001) {
-        for (int i = -${compact ? 2 : 3}; i <= ${compact ? 2 : 3}; i++) {
-          float h = float(i) / ${compact ? '2.0' : '3.0'};
-          float k = (distanceToEye * ci - 0.023 * h) / slope;
-          vec2 pos = spin * vec2(q.x * k, q.y * ci * k + distanceToEye * si * (1.0 - k));
-          vec4 layer = texture2D(uDensity, 0.5 + pos / 2.6, abs(h) * 1.7 - 0.8);
+        const int steps = ${compact ? 4 : 6};
+        for (int i = -steps; i <= steps; i++) {
+          float h = float(i) * (.32 + .23 * pow(abs(float(i)) / float(steps), 3.0)) / float(steps);
+          float k = (altitude - h) / slope;
+          vec2 plane = uEye.xy + k * (q - uEye.xy);
+          vec2 pos = spin * vec2(plane.x, plane.y * ci + uEye.z * si * (1.0 - k));
+          float r = length(pos);
+          if (r > 1.32 || k < 0.0) continue;
+          // Suivre la courbure et la rotation différentielle des étoiles.
+          float phase = r * 6.2 + t * .46;
+          float warp = .145 * dot(pos, vec2(sin(phase), cos(phase))) + .14 * pos.x * pos.y;
+          float offset = h - warp;
+          float flow = t * .064 + .31 * sin(t * .51 + r * 4.4) + .13 * sin(r * 7.3 - t * .38);
+          vec2 pattern = rotate(-flow - offset * 1.38) * pos;
+          vec4 layer = texture2D(uDensity, 0.5 + pattern / 2.6, abs(offset) * 13.0 - .78);
           vec3 gas = layer.rgb * layer.rgb;
           vec3 light = gas.x * vec3(1.25, 0.55, 0.15)
                      + gas.y * vec3(0.115, 0.56, 1.25)
                      + gas.z * vec3(1.25, 0.37, 0.67);
-          float mass = exp(-5.3 * h * h) * ${compact ? '0.65' : '0.43'};
-          float wave = (length(pos) - pulse) * 8.0;
-          light *= 1.0 + 1.75 * exp(-wave * wave);
-          color *= exp(-vec3(2.1, 2.5, 2.85) * layer.a * mass);
-          color += light * mass * (1.31 - ci * 0.31);
+          float width = .079 + .034 * r;
+          float z = offset / width;
+          float mass = exp(-z * z) * .188 / (float(steps) * width);
+          // Nappes de poussière et de gaz au-dessus et sous les bras.
+          vec3 cloud = vec3(mix(pattern, pos, .24) * 4.7, h * 3.3) + vec3(7.5, 23.7, t * .042);
+          float billow = mist(cloud) + .51 * mist(cloud * 2.36) + .35 * mist(cloud * 6.1);
+          float density = smoothstep(.78, 1.53, billow);
+          float haze = density * density * (1.0 - smoothstep(.73, 1.27, r)) * exp(-h * h * 4.5);
+          float wave = (r - pulse) * 8.0;
+          light *= .52 + 1.36 * density + 1.75 * exp(-wave * wave);
+          vec3 veil = mix(vec3(.30,.085,.38), vec3(.035,.22,.46), smoothstep(-.4,.4,pos.x + .36 * h));
+          float visible = smoothstep(.06, .48, k * uEye.z);
+          color *= exp(-vec3(2.1, 2.5, 2.85) * layer.a * mass * visible);
+          color += visible * (light * mass * (1.42 - ci * .36) + veil * haze * (.67 / float(steps)));
         }
       }
       // Le halo du noyau reste sphérique même lorsque le disque est vu de profil.
@@ -139,6 +173,7 @@ window.createGalaxyVolume = (gl, compile, vertexSource, heroMaskSource, spiral, 
     gl.activeTexture(gl.TEXTURE0);
   }
   function dispose() {
+    gl.deleteTexture(noise);
     gl.deleteTexture(texture);
     gl.deleteBuffer(quad);
     if (render) gl.deleteProgram(render);
@@ -149,14 +184,19 @@ window.createGalaxyVolume = (gl, compile, vertexSource, heroMaskSource, spiral, 
     render = link(volumeSource);
     bindQuad(bake);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
-    const pixels = new Uint8Array(256 * 256);
+    const pixels = new Uint8Array(2 * 256 * 256);
     let seed = 37427;
-    for (let i = 0; i < pixels.length; i++) {
+    for (let i = 0; i < pixels.length; i += 2) {
       seed = Math.imul(seed, 1664525) + 1013904223;
       pixels[i] = seed >>> 24;
     }
+    for (let y = 0; y < 256; y++) {
+      for (let x = 0; x < 256; x++) {
+        pixels[(y * 256 + x) * 2 + 1] = pixels[(((y + 17) & 255) * 256 + ((x + 37) & 255)) * 2];
+      }
+    }
     gl.bindTexture(gl.TEXTURE_2D, noise);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 256, 256, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, pixels);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, 256, 256, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, pixels);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     const size = Math.min(1024, gl.getParameter(gl.MAX_TEXTURE_SIZE));
     gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -176,16 +216,22 @@ window.createGalaxyVolume = (gl, compile, vertexSource, heroMaskSource, spiral, 
     gl.disableVertexAttribArray(0);
 
     const loc = name => gl.getUniformLocation(render, name);
+    gl.useProgram(render);
+    gl.uniform1i(loc('uMist'), 1);
     const viewport = loc('uSize'), center = loc('uCenter'), camera = loc('uCamera');
-    const angles = loc('uAngles'), fade = loc('uFade'), edge = loc('uEdge');
+    const eye = loc('uEye'), angles = loc('uAngles'), fade = loc('uFade'), edge = loc('uEdge');
     function draw(view, width, height, mobile, rtl) {
       if (view.alpha <= 0) return;
       bindQuad(render);
       gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, noise);
+      gl.activeTexture(gl.TEXTURE0);
       gl.uniform2f(viewport, width, height);
       gl.uniform2f(edge, view.edgeX, view.edgeY);
       gl.uniform2f(center, view.x, view.y);
       gl.uniform4f(camera, view.scale, view.time, view.pulse, mobile ? 1 : 0);
+      gl.uniform3f(eye, view.side, view.lift, view.eye);
       gl.uniform3f(angles, view.spin, view.tilt, view.roll);
       gl.uniform2f(fade, view.alpha, rtl ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -199,7 +245,6 @@ window.createGalaxyVolume = (gl, compile, vertexSource, heroMaskSource, spiral, 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteShader(vertex);
     if (bake) gl.deleteProgram(bake);
-    gl.deleteTexture(noise);
     gl.deleteFramebuffer(target);
   }
 };

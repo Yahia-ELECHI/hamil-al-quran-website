@@ -28,7 +28,7 @@
     let motionBuffer = null, motionAttributes = [], positions = null, momentum = null;
     let simulatedTime = 0, coastRemaining = 0, scrollCooldown = 0;
     let cursor = null, previousCursor = null, returning = false;
-    const spiral = { rate: 4.65, bend: 3.65, eye: 3.6 };
+    const spiral = { rate: 4.65, bend: 3.65, eye: 2.45 };
     const view = {};
     let volume = null, flight = 1, dragged = false;
     let post = null, targets = [], targetWidth = 0, targetHeight = 0;
@@ -72,7 +72,8 @@
         float side = mix(pixel.x, w - pixel.x, rtl);
         float clearance = mix(side - uEdge.x, uEdge.y - pixel.y, mobile);
         float top = smoothstep(48.0, 132.0, pixel.y);
-        return top * smoothstep(mix(-23.0, -8.0, mobile), mix(140.0, 74.0, mobile), clearance);
+        float bottom = mix(.14 + .86 * smoothstep(-16.0, 80.0, uEdge.y - pixel.y), 1.0, mobile);
+        return top * bottom * smoothstep(mix(-23.0, -8.0, mobile), mix(140.0, 74.0, mobile), clearance);
       }
     `;
     const vertexShader = `
@@ -89,7 +90,7 @@
       uniform vec2 uReading;
       uniform float uTime, uIntro, uScroll, uDpr, uPointMax, uMobile, uRtl, uHover;
       varying mediump vec3 vColor;
-      varying mediump float vAlpha, vSize, vDiameter, vRay;
+      varying mediump float vAlpha, vSize, vDiameter, vRay, vBlur;
       void main() {
         float seed = aOrbit.w;
         float kind = aStyle.z;
@@ -108,7 +109,8 @@
         vAlpha *= aScreen.w;
         vAlpha *= mix(1.0, mix(0.82, 0.55, bg), uMobile);
         vAlpha *= mix(1.0, 0.72, disperse * (1.0 - bg));
-        vDiameter = size;
+        vBlur = kind > 3.5 ? smoothstep(1.65, 5.2, aScreen.z) : 0.0;
+        vDiameter = size * (1.0 + vBlur * 1.3);
         vRay = (aScatter.z - 0.5) * 0.18 + uCamera.y * 0.05;
         gl_PointSize = clamp(max(4.0, size * mix(3.2, 9.0, smoothstep(2.4, 3.8, size))) * uDpr, 1.0, uPointMax);
         vSize = gl_PointSize / uDpr;
@@ -118,7 +120,7 @@
     const fragmentShader = `
       precision mediump float;
       varying mediump vec3 vColor;
-      varying mediump float vAlpha, vSize, vDiameter, vRay;
+      varying mediump float vAlpha, vSize, vDiameter, vRay, vBlur;
       void main() {
         vec2 p = gl_PointCoord * 2.0 - 1.0;
         float rr = dot(p, p);
@@ -133,7 +135,9 @@
         float halo = exp(-rr * 11.0) * 0.068 * bright;
         vec2 ray = abs(mat2(cos(vRay), -sin(vRay), sin(vRay), cos(vRay)) * px);
         float rays = exp(-ray.x * 2.6 - ray.y * 0.14) + exp(-ray.y * 2.6 - ray.x * 0.14);
-        float light = (core + halo + rays * bright * 0.65) * energy;
+        // La mise au point reste sur la galaxie quand un astre passe tout près.
+        float sharp = core + halo + rays * bright * 0.65;
+        float light = mix(sharp, core * .24 + halo * .58, vBlur) * energy;
         vec3 color = mix(vColor, vec3(1.0, 0.99, 0.97), core * bright * 0.68);
         gl_FragColor = vec4(color, light * vAlpha * edge);
       }
@@ -179,20 +183,23 @@
     // comme les étoiles, ce qui conserve la perspective pendant les gestes.
     const trailLength = 420;
     const comets = [
-      { radius: .94, speed: .59, phase: -1.05, height: .155, color: [1.32, .68, .21] },
-      { radius: .78, speed: .76, phase: 1.95, height: -.19, color: [.26, .71, 1.4] }
+      { radius: .94, speed: .59, phase: -1.05, height: .32, color: [1.32, .68, .21] },
+      { radius: .78, speed: .76, phase: 1.95, height: -.37, color: [.26, .71, 1.4] }
     ];
-    let trailStart = 0;
+    // Le fond (2) et les bras (0) accompagnent le défilement. Les étoiles
+    // proches (4) et les comètes (3) ne sont dessinées que dans l'accueil.
+    let fieldStart = 0, trailStart = 0;
     function buildGeometry(compact) {
       let seed = 84173;
       const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
       const gaussian = () => Math.sqrt(-2 * Math.log(Math.max(0.00001, random()))) * Math.cos(TAU * random());
       const stars = hasHero ? (compact ? 8500 : 18500) : (compact ? 4200 : 7200);
       const background = compact ? 780 : 1800;
-      trailStart = background + stars;
+      fieldStart = background + stars;
+      trailStart = fieldStart + (hasHero ? (compact ? 1150 : 2950) : 0);
       vertexCount = trailStart + (hasHero ? trailLength * comets.length : 0);
       const data = new Float32Array(vertexCount * 13);
-      for (let i = 0; i < trailStart; i++) {
+      for (let i = 0; i < fieldStart; i++) {
         const bg = i >= stars;
         const core = i % 15 === 0;
         const r = core ? Math.pow(random(), 1.8) * .32 : .055 + random() * 1.09;
@@ -201,7 +208,7 @@
         const phase = spiral.rate * Math.log(1 + r * spiral.bend);
         const angle = core ? random() * TAU : phase + arm + (spur ? .93 + .48 * Math.sin(r * 7 + phase + arm + .93) : 0)
           + gaussian() * (i % 4 === 0 ? .55 : .18) + .09 * Math.sin(24 * r + arm);
-        const elevation = gaussian() * (core ? .065 : (random() < .08 ? .12 : .023 + r * .013));
+        const elevation = gaussian() * (core ? .105 : (random() < .16 ? .21 : .038 + r * .053));
         const luminosity = random();
         const depth = random();
         const size = bg ? .55 + 1.95 * Math.pow(depth, 6) : .48 + random() * .75
@@ -212,6 +219,17 @@
           : random() < .17 ? [.76, .64, 1.13] : [.21 + random() * .29, .55 + random() * .34, 1.22];
         data.set([Math.cos(angle) * r, Math.sin(angle) * r, elevation, random(), size, alpha, bg ? 2 : 0,
           ...color, random() * 2 - 1, random() * 2 - 1, depth], i * 13);
+      }
+      // Champ autour de l'observateur. La caméra se trouve à l'intérieur
+      // de la sphère, certaines étoiles passent même derrière elle.
+      for (let i = fieldStart; i < trailStart; i++) {
+        const azimuth = random() * TAU, dz = random() * 2 - 1;
+        const radius = (i % 3 === 0 ? 1.55 : 3.8) * Math.cbrt(random());
+        const radial = radius * Math.sqrt(1 - dz * dz);
+        const size = .62 + 1.55 * random() ** 3 + (random() > .955 ? 1.55 : 0);
+        const color = random() < .32 ? [1.12, .68, .32] : [.46, .74, 1.16];
+        data.set([Math.cos(azimuth) * radial, Math.sin(azimuth) * radial, dz * radius, random(),
+          size, .3 + random() * .58, 4, ...color, random() * 2 - 1, random() * 2 - 1, random()], i * 13);
       }
       if (hasHero) comets.forEach(({ color }, index) => {
         for (let i = 0; i < trailLength; i++) {
@@ -233,17 +251,39 @@
     function updateView(spread) {
       const opening = Math.pow(1 - intro, 3);
       const dive = flight < 1 ? Math.pow(Math.sin(Math.PI * flight), 2) : 0;
-      const breathing = .5 + .5 * Math.sin(time * .29);
-      view.x = anchorX + pointerX * 11;
-      view.y = anchorY + pointerY * 9;
-      view.approach = dive + opening * .72;
-      view.scale = scale * (1 + opening * .72 + dive * 1.24 + breathing * .034 + spread * .9);
-      view.spin = -.48 + yaw + pointerX * .23 + time * .083 - opening * 1.44 + dive * .68;
-      view.tilt = clamp(.92 + pitch + pointerY * .13 + .129 * Math.sin(time * .285) + opening * .43 + dive * .33, .035, 1.414);
-      view.roll = -.32 + .065 * Math.sin(time * .17) + pointerX * .054 + opening * .26 - dive * .13;
+      // Trajectoire de l'œil dans l'espace. On vise toujours le cœur :
+      // un déplacement latéral défile plus vite devant le point de visée.
+      const drift = time * .24;
+      const arc = Math.sin(flight * TAU) * dive;
+      view.eye = Math.max(.96, spiral.eye + .13 * Math.sin(drift) - opening * .82 - dive * 1.48);
+      view.side = .27 * Math.sin(drift * 1.23) + pointerX * .34 + .18 * Math.sin(yaw) + .58 * arc - opening * .42;
+      view.lift = .095 * Math.cos(drift * 1.7) + pointerY * .135 - dive * .1;
+      view.x = anchorX + pointerX * 9 + scale * (.052 * Math.sin(drift) + .36 * arc + .18 * dive);
+      view.y = anchorY + pointerY * 7 + scale * (.042 * Math.cos(drift * 1.6) - .16 * dive);
+      view.scale = scale * spiral.eye / view.eye * (1 + spread * .8);
+      view.spin = -.63 + yaw + pointerX * .12 + .14 * Math.sin(drift) - opening * .93 + dive * .56;
+      view.tilt = clamp(.87 + pitch + .15 * Math.sin(yaw) + pointerY * .12 + .16 * Math.sin(drift * 1.32) + opening * .37 + dive * .34, .04, 1.38);
+      view.roll = -.32 + .09 * Math.sin(time * .17) + pointerX * .055 + opening * .21 - arc * .2;
       view.alpha = 1 - smooth(spread / .78);
       view.time = time;
       view.pulse = flight < 1 ? flight * 2.45 - .55 : (intro < 1 ? intro * 2.4 - .54 : 2);
+    }
+
+    // Le gaz et les étoiles suivent le même courant (voir galaxy.js).
+    // Calculer une rotation et une courbure par rayon, puis les partager
+    // entre les étoiles. Le rayon de référence est fixe sur toute l'orbite.
+    const shells = 384;
+    const flow = new Float32Array(shells * 4);
+    function updateFlow() {
+      for (let j = 0; j < shells; j++) {
+        const r = 1.2 * (j + .5) / shells;
+        const angle = time * .064 + .31 * Math.sin(time * .51 + r * 4.4) + .13 * Math.sin(r * 7.3 - time * .38);
+        const phase = r * 6.2 + time * .46;
+        flow[j * 4] = Math.cos(angle);
+        flow[j * 4 + 1] = Math.sin(angle);
+        flow[j * 4 + 2] = .145 * Math.sin(phase);
+        flow[j * 4 + 3] = .145 * Math.cos(phase);
+      }
     }
 
     function clearMomentum() {
@@ -257,6 +297,7 @@
       const spread = reduced ? (scrollProgress > .5 ? 1 : 0) : scrollProgress;
       const fieldX = rtl ? 1 - scene.x : scene.x;
       updateView(spread);
+      if (spread < 1) updateFlow();
       const ca = Math.cos(view.spin), sa = Math.sin(view.spin);
       const ci = Math.cos(view.tilt), si = Math.sin(view.tilt);
       const cr = Math.cos(view.roll), sr = Math.sin(view.roll);
@@ -273,31 +314,64 @@
       const returnDecay = Math.exp(-dt);
       const hasCoast = coastRemaining > 0;
       // Le rendu et la physique partagent cette projection : le sillage reste attaché aux étoiles.
-      const count = view.alpha > 0 ? vertexCount : trailStart;
+      const focal = view.eye * view.scale;
+      const count = view.alpha > 0 ? vertexCount : fieldStart;
       for (let i = 0, a = 0, o = 0; i < count; i++, a += 13, o += 5) {
         let x = vertices[a], y = vertices[a + 1], z = vertices[a + 2];
         const seed = vertices[a + 3], kind = vertices[a + 6];
-        if (kind === 3) {
-          const comet = comets[Math.floor((i - trailStart) / trailLength)];
-          const angle = time * comet.speed + comet.phase - x * 1.19;
-          x = Math.cos(angle) * comet.radius;
-          y = Math.sin(angle) * comet.radius;
-          z = Math.sin(angle + 1.3) * comet.height;
-        }
         const sx = vertices[a + 10], sy = vertices[a + 11], depth = vertices[a + 12];
-        const disperse = kind === 2 ? 1 : kind === 3 ? 0 : spread;
+        const disperse = kind === 2 ? 1 : kind >= 3 ? 0 : spread;
         let px = view.x, py = view.y, life = 1, perspective = 1;
         if (disperse < 1) {
+          let r = Math.sqrt(x * x + y * y);
+          if (kind === 0) {
+            // Vitesses orbitales variables. Les étoiles traversent les bras
+            // puis sont renouvelées progressivement, sans enroulement infini.
+            const cycle = fract(seed + time * (.068 + depth * .058));
+            const offset = (cycle - .5) * (1.64 - r * .95);
+            const j = Math.floor(r * shells / 1.2) * 4;
+            const c = Math.cos(offset), s = Math.sin(offset);
+            const vx = x * flow[j] - y * flow[j + 1];
+            const vy = y * flow[j] + x * flow[j + 1];
+            x = vx * c - vy * s;
+            y = vy * c + vx * s;
+            z += x * flow[j + 2] + y * flow[j + 3] + .14 * x * y + .09 * sy * s;
+            life = smooth(Math.min(cycle, 1 - cycle) * 7);
+          } else if (kind === 3) {
+            const comet = comets[Math.floor((i - trailStart) / trailLength)];
+            const angle = time * comet.speed + comet.phase - x * .87;
+            r = comet.radius * (1 + .15 * Math.cos(angle + comet.phase));
+            x = Math.cos(angle) * r;
+            y = Math.sin(angle) * r;
+            z = Math.sin(angle + 1.3) * comet.height + .09 * Math.sin(angle * 2);
+          } else {
+            // Dérive lente indépendante de la spirale.
+            x += .08 * Math.sin(time * .26 + sx * 7);
+            y += .06 * Math.sin(time * .33 + sy * 5);
+          }
           const u = x * ca - y * sa, v = x * sa + y * ca;
           const up = v * ci - z * si, near = v * si + z * ci;
-          perspective = spiral.eye / (spiral.eye - near);
-          px += (u * cr - up * sr) * view.scale * perspective;
-          py += (u * sr + up * cr) * view.scale * perspective;
-          const r = Math.sqrt(x * x + y * y);
+          const distance = view.eye - near;
+          // Sortie douce du champ ; ne jamais projeter derrière l'œil.
+          if (distance <= .12) {
+            positions[o + 3] = 0;
+            continue;
+          }
+          const shift = near / view.eye;
+          const dx = (u - view.side * shift) * focal / distance;
+          const dy = (up - view.lift * shift) * focal / distance;
+          px += dx * cr - dy * sr;
+          py += dx * sr + dy * cr;
           const wave = clamp(1 - Math.abs(r - view.pulse) * 7.5, 0, 1);
-          life = kind === 3 ? (.75 + near * .55) * view.alpha
-            : (1 - smooth((r - .72) / .43)) * (1 + near * .38 + wave * 1.5);
-          perspective *= 1 + .21 * wave + .35 * (view.scale / scale - 1);
+          if (kind === 4) {
+            life = view.alpha * smooth((distance - .12) / .86) * (1 - smooth((distance - 2.3) / 2.5));
+            perspective = Math.min(7, spiral.eye / distance);
+          } else {
+            life *= kind === 3 ? (.65 + near * .48) * view.alpha
+              : (1 - smooth((r - .72) / .43)) * (1 + near * .38 + wave * 1.45);
+            life *= smooth((distance - .12) / .56);
+            perspective = Math.min(3.2, Math.sqrt(spiral.eye / distance) * (.8 + .2 * spiral.eye / distance)) * (1 + .2 * wave);
+          }
         }
         if (disperse > 0) {
           const speed = .4 + depth * .4;
@@ -320,39 +394,39 @@
           py = mix(py, fy * height + pointerY * (8 + depth * 20), disperse);
         }
         // Conserver la densité discrète du fond de lecture, même après le survol.
-        if (kind !== 3) life = mix(life, kind === 2 ? .54 : hasHero ? .44 : 1, disperse);
-        if (kind === 2 && spread < 1) {
-          // Survol : les étoiles proches traversent le champ plus vite que le fond.
-          const near = depth * depth * depth;
-          const parallax = view.approach * near * (1 - spread);
-          px += (px - view.x) * parallax * 1.8;
-          py += (py - view.y) * parallax * 1.8;
-          px += (pointerX * 28 + Math.sin(view.spin) * 26) * near * (1 - spread);
-          py += (pointerY * 26 + Math.cos(view.tilt) * 36) * near * (1 - spread);
-          life = mix(.8 + .23 * near, life, spread);
-          life *= 1 + .6 * parallax;
+        if (kind === 0) life = mix(life, hasHero ? .44 : 1, spread);
+        if (kind === 2) {
+          px += (pointerX * 14 + Math.sin(view.spin) * 22) * depth * (1 - spread);
+          py += (pointerY * 12 + Math.cos(view.tilt) * 18) * depth * (1 - spread);
+          life = mix(.8, .54, spread);
         }
-        if (coastRemaining > 0 && dt > 0) {
-          const mass = momentum[o + 4], dragRate = 2.3 / Math.sqrt(mass), decay = Math.exp(-dragRate * dt);
-          const integration = (returnDecay - decay) / (dragRate - 1);
-          momentum[o] = momentum[o] * returnDecay + momentum[o + 2] * integration;
-          momentum[o + 1] = momentum[o + 1] * returnDecay + momentum[o + 3] * integration;
-          momentum[o + 2] *= decay; momentum[o + 3] *= decay;
-          if (segmentLength > .01 && kind < 3) {
+        if (hasCoast && dt > 0 && kind < 3) {
+          const mass = momentum[o + 4];
+          if (momentum[o] || momentum[o + 1] || momentum[o + 2] || momentum[o + 3]) {
+            const dragRate = 2.3 / Math.sqrt(mass), decay = Math.exp(-dragRate * dt);
+            const integration = (returnDecay - decay) / (dragRate - 1);
+            momentum[o] = momentum[o] * returnDecay + momentum[o + 2] * integration;
+            momentum[o + 1] = momentum[o + 1] * returnDecay + momentum[o + 3] * integration;
+            momentum[o + 2] *= decay; momentum[o + 3] *= decay;
+          }
+          if (segmentLength > .01) {
             const ox = px + momentum[o] - previousCursor.x, oy = py + momentum[o + 1] - previousCursor.y;
             const projection = clamp((ox * dx + oy * dy) / segmentLength, 0, 1);
-            const distance = Math.hypot(ox - dx * projection, oy - dy * projection);
-            const weight = Math.pow(1 - smooth(distance / radius), 2);
-            momentum[o + 2] += impulseX * weight * 5.4 / mass;
-            momentum[o + 3] += impulseY * weight * 5.4 / mass;
-            const limit = Math.min(1, height * .25 / Math.max(1, Math.hypot(momentum[o + 2], momentum[o + 3])));
-            momentum[o + 2] *= limit; momentum[o + 3] *= limit;
+            const rx = ox - dx * projection, ry = oy - dy * projection;
+            const distance2 = rx * rx + ry * ry;
+            if (distance2 < radius * radius) {
+              const weight = (1 - smooth(Math.sqrt(distance2) / radius)) ** 2;
+              momentum[o + 2] += impulseX * weight * 5.4 / mass;
+              momentum[o + 3] += impulseY * weight * 5.4 / mass;
+              const limit = Math.min(1, height * .25 / Math.max(1, Math.hypot(momentum[o + 2], momentum[o + 3])));
+              momentum[o + 2] *= limit; momentum[o + 3] *= limit;
+            }
           }
         }
         positions[o] = px + momentum[o]; positions[o + 1] = py + momentum[o + 1];
         positions[o + 2] = mix(perspective, .9 + depth * .35, disperse);
         positions[o + 3] = life;
-        positions[o + 4] = hasCoast ? Math.min(1, Math.hypot(momentum[o + 2], momentum[o + 3]) / 100) : 0;
+        positions[o + 4] = hasCoast ? Math.min(1, Math.sqrt(momentum[o + 2] ** 2 + momentum[o + 3] ** 2) / 100) : 0;
       }
       coastRemaining = Math.max(0, coastRemaining - dt);
       if (hasCoast && coastRemaining === 0) for (let i = 0; i < vertexCount; i++) momentum.fill(0, i * 5, i * 5 + 4);
@@ -613,7 +687,7 @@
       });
       gl.uniform2f(uniforms.uViewport, width, height);
       gl.uniform2f(uniforms.uEdge, view.edgeX, view.edgeY);
-      gl.uniform2f(uniforms.uCamera, -0.58 + pitch + pointerY * 0.16, -0.16 + yaw + pointerX * 0.28);
+      gl.uniform2f(uniforms.uCamera, view.tilt, view.roll);
       gl.uniform2f(uniforms.uPointer, pointerX, pointerY);
       gl.uniform1f(uniforms.uHover, cursor && playing() ? 1 : 0);
       gl.uniform4f(uniforms.uScene, scene.ribbon, scene.orbit, scene.light, scene.spread);
@@ -625,7 +699,7 @@
       gl.uniform1f(uniforms.uDpr, dpr);
       gl.uniform1f(uniforms.uPointMax, maxPoint);
       gl.uniform1f(uniforms.uMobile, mobile ? 1 : 0); gl.uniform1f(uniforms.uRtl, rtl ? 1 : 0);
-      gl.drawArrays(gl.POINTS, 0, view.alpha > 0 ? vertexCount : trailStart);
+      gl.drawArrays(gl.POINTS, 0, view.alpha > 0 ? vertexCount : fieldStart);
       if (hasBloom) composite();
     }
     function playing() {
